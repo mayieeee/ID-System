@@ -1,0 +1,220 @@
+<UserControl x:Class="SchoolIdManagementSystem.Views.CropEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework">
+    <UserControl.Resources>
+        <Style x:Key="CropPanelButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+            <Setter Property="MinWidth" Value="102" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style x:Key="CropPanelWideButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Padding" Value="14,9" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+        <Style x:Key="CropPanelPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Padding" Value="14,9" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="24">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="400" />
+        </Grid.ColumnDefinitions>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <StackPanel>
+                <TextBlock Text="Drag and resize the fixed 3:4 crop box over the original photo. The original file is never overwritten."
+                           Style="{StaticResource PageSubtitleText}" />
+            </StackPanel>
+
+            <Border Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="#111827"
+                    Padding="18"
+                    CornerRadius="8">
+                <Grid>
+                    <Canvas x:Name="ImageCanvas"
+                            Width="560"
+                            Height="520"
+                            ClipToBounds="True"
+                            Background="#E5E7EB"
+                            SizeChanged="ImageCanvas_SizeChanged">
+                        <Image x:Name="SourceImage"
+                               Width="{Binding ActualWidth, ElementName=ImageCanvas}"
+                               Height="{Binding ActualHeight, ElementName=ImageCanvas}"
+                               Source="{Binding PhotoSource}"
+                               Stretch="Uniform"
+                               RenderTransformOrigin="0.5,0.5">
+                            <Image.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
+                                    <TranslateTransform X="{Binding OffsetX}" Y="{Binding OffsetY}" />
+                                </TransformGroup>
+                            </Image.RenderTransform>
+                        </Image>
+                    </Canvas>
+
+                    <Canvas x:Name="OverlayCanvas"
+                            Width="{Binding ActualWidth, ElementName=ImageCanvas}"
+                            Height="{Binding ActualHeight, ElementName=ImageCanvas}"
+                            Background="Transparent">
+                        <Rectangle x:Name="CropRectangle"
+                                   Stroke="White"
+                                   StrokeThickness="3"
+                                   Fill="#22000000" />
+                        <Rectangle x:Name="CropInnerRectangle"
+                                   Stroke="{StaticResource SchoolBlueBrush}"
+                                   StrokeThickness="1"
+                                   IsHitTestVisible="False" />
+                        <Ellipse x:Name="HeadGuide"
+                                 Stroke="White"
+                                 StrokeThickness="2"
+                                 Opacity="0.9"
+                                 IsHitTestVisible="False" />
+                        <Line x:Name="CenterGuide"
+                              Stroke="White"
+                              StrokeThickness="1"
+                              Opacity="0.45"
+                              IsHitTestVisible="False" />
+                        <Line x:Name="ShoulderGuide"
+                              Stroke="White"
+                              StrokeThickness="1"
+                              Opacity="0.45"
+                              IsHitTestVisible="False" />
+                        <primitives:Thumb x:Name="MoveThumb"
+                                          Cursor="SizeAll"
+                                          Opacity="0"
+                                          DragDelta="MoveThumb_DragDelta" />
+                        <primitives:Thumb x:Name="ResizeThumb"
+                                          Width="18"
+                                          Height="18"
+                                          Cursor="SizeNWSE"
+                                          Background="{StaticResource SchoolBlueBrush}"
+                                          BorderBrush="White"
+                                          BorderThickness="2"
+                                          DragDelta="ResizeThumb_DragDelta" />
+                    </Canvas>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Column="1"
+                Style="{StaticResource CardBorder}"
+                Margin="24,0,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="{Binding Student.Fullname}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding Student.Lrn}" FontSize="15" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,18" />
+
+                    <TextBlock Text="Live Preview" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <Border Width="210"
+                            Height="280"
+                            Background="#E5E7EB"
+                            BorderBrush="{StaticResource BorderSoftBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            HorizontalAlignment="Center"
+                            Margin="0,0,0,8">
+                        <Image x:Name="PreviewImage" Stretch="UniformToFill" />
+                    </Border>
+                    <TextBlock x:Name="CropWarningText"
+                               FontSize="13"
+                               Foreground="#B45309"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,14" />
+
+                    <TextBlock Text="Zoom" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Content="Zoom Out"
+                                Style="{StaticResource CropPanelButton}"
+                                Command="{Binding ZoomOutCommand}"
+                                Click="AdjustmentButton_Click" />
+                        <Button Grid.Column="2"
+                                Content="Zoom In"
+                                Style="{StaticResource CropPanelButton}"
+                                Command="{Binding ZoomInCommand}"
+                                Click="AdjustmentButton_Click" />
+                    </Grid>
+
+                    <TextBlock Text="Move Image" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,8" />
+                    <Grid HorizontalAlignment="Center" Width="336">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition Width="112" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="46" />
+                            <RowDefinition Height="46" />
+                            <RowDefinition Height="46" />
+                        </Grid.RowDefinitions>
+                        <Button Grid.Column="1"
+                                Content="Up"
+                                Style="{StaticResource CropPanelButton}"
+                                Command="{Binding MoveUpCommand}"
+                                Click="AdjustmentButton_Click"
+                                Margin="4" />
+                        <Button Grid.Row="1"
+                                Content="Left"
+                                Style="{StaticResource CropPanelButton}"
+                                Command="{Binding MoveLeftCommand}"
+                                Click="AdjustmentButton_Click"
+                                Margin="4" />
+                        <Button Grid.Row="1"
+                                Grid.Column="1"
+                                Content="Reset"
+                                Style="{StaticResource CropPanelButton}"
+                                Click="ResetCrop_Click"
+                                Margin="4" />
+                        <Button Grid.Row="1"
+                                Grid.Column="2"
+                                Content="Right"
+                                Style="{StaticResource CropPanelButton}"
+                                Command="{Binding MoveRightCommand}"
+                                Click="AdjustmentButton_Click"
+                                Margin="4" />
+                        <Button Grid.Row="2"
+                                Grid.Column="1"
+                                Content="Down"
+                                Style="{StaticResource CropPanelButton}"
+                                Command="{Binding MoveDownCommand}"
+                                Click="AdjustmentButton_Click"
+                                Margin="4" />
+                    </Grid>
+
+                    <TextBlock Text="Actions" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,8" />
+                    <Button Content="Save Crop" Style="{StaticResource CropPanelPrimaryButton}" Click="SaveCrop_Click" Margin="0,0,0,8" />
+                    <Button Content="Reset Crop" Style="{StaticResource CropPanelWideButton}" Click="ResetCrop_Click" Margin="0,0,0,8" />
+                    <Button Content="Re-crop from Original" Style="{StaticResource CropPanelWideButton}" Command="{Binding ReCropFromOriginalCommand}" Click="ReCropFromOriginal_Click" Margin="0,0,0,8" />
+                    <Button Content="Cancel / Close" Style="{StaticResource CropPanelWideButton}" Click="Cancel_Click" />
+
+                    <TextBlock Text="{Binding StatusMessage}"
+                               FontSize="14"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,18,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

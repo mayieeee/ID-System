@@ -1,0 +1,83 @@
+{
+  "templateName": "Proposed Template Front",
+  "side": "Front",
+  "orientation": "Portrait",
+  "idSizeCm": {
+    "width": 5.5,
+    "height": 8.5
+  },
+  "backgroundImage": "Templates/proposed_front.png",
+  "fields": {
+    "photo": {
+      "type": "image",
+      "source": "PhotoProcessedPath",
+      "x": 168,
+      "y": 264,
+      "width": 337,
+      "height": 348,
+      "fit": "cover",
+      "cornerRadius": 32
+    },
+    "lrn": {
+      "type": "text",
+      "source": "Lrn",
+      "x": 292,
+      "y": 632,
+      "width": 260,
+      "height": 38,
+      "fontFamily": "Arial",
+      "fontSize": 25,
+      "maxFontSize": 25,
+      "minFontSize": 14,
+      "fontWeight": "Bold",
+      "color": "#003B70",
+      "align": "Center",
+      "autoFit": true,
+      "maxLines": 1
+    },
+    "fullname": {
+      "type": "text",
+      "source": "Fullname",
+      "x": 64,
+      "y": 676,
+      "width": 522,
+      "height": 72,
+      "fontFamily": "Arial",
+      "fontSize": 38,
+      "maxFontSize": 38,
+      "minFontSize": 20,
+      "fontWeight": "Bold",
+      "color": "#003B70",
+      "align": "Center",
+      "uppercase": true,
+      "autoFit": true,
+      "maxLines": 1
+    },
+    "trackCode": {
+      "type": "text",
+      "source": "TrackCode",
+      "x": 112,
+      "y": 748,
+      "width": 426,
+      "height": 54,
+      "fontFamily": "Arial",
+      "fontSize": 39,
+      "maxFontSize": 39,
+      "minFontSize": 18,
+      "fontWeight": "Bold",
+      "color": "#FFB43B",
+      "align": "Center",
+      "autoFit": true,
+      "maxLines": 1
+    },
+    "signature": {
+      "type": "image",
+      "source": "SignaturePath",
+      "x": 92,
+      "y": 824,
+      "width": 466,
+      "height": 52,
+      "fit": "contain"
+    }
+  }
+}

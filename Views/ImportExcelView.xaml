@@ -1,0 +1,155 @@
+<UserControl x:Class="SchoolIdManagementSystem.Views.ImportExcelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="Select one or more Excel files, preview the records, then save them into the local SQLite database. After import, the app will no longer rely on Excel."
+                       Style="{StaticResource PageSubtitleText}" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="260" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                    <TextBlock Text="Excel File Selection"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding SelectedFilesText}"
+                               FontSize="15"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               Margin="0,0,0,14" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Select File(s)"
+                                Style="{StaticResource PrimaryButton}"
+                                Command="{Binding SelectFilesCommand}"
+                                Margin="0,0,12,0" />
+                        <Button Content="Import Preview"
+                                Style="{StaticResource SecondaryButton}"
+                                Command="{Binding ImportCommand}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="School Year"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,8" />
+                    <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                             FontSize="17"
+                             Padding="10"
+                             Margin="0,0,0,14" />
+
+                    <TextBlock Text="Duplicate LRN Handling"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,8" />
+                    <RadioButton Content="Skip duplicates"
+                                 IsChecked="{Binding SkipDuplicates}"
+                                 FontSize="15"
+                                 Margin="0,0,0,6" />
+                    <RadioButton Content="Update existing records"
+                                 IsChecked="{Binding UpdateDuplicates}"
+                                 FontSize="15" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,16,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Import Preview"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,12" />
+                    <DataGrid Grid.Row="1"
+                              ItemsSource="{Binding PreviewRows}"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              IsReadOnly="True"
+                              FontSize="14"
+                              HeadersVisibility="Column"
+                              EnableRowVirtualization="True"
+                              EnableColumnVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              ScrollViewer.CanContentScroll="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="File" Binding="{Binding SourceFileName}" Width="120" />
+                            <DataGridTextColumn Header="Row" Binding="{Binding RowNumber}" Width="55" />
+                            <DataGridTextColumn Header="LRN" Binding="{Binding Lrn}" Width="130" />
+                            <DataGridTextColumn Header="Fullname" Binding="{Binding Fullname}" Width="190" />
+                            <DataGridTextColumn Header="Sex" Binding="{Binding Sex}" Width="60" />
+                            <DataGridTextColumn Header="Track" Binding="{Binding TrackCode}" Width="85" />
+                            <DataGridTextColumn Header="Year1" Binding="{Binding Year1}" Width="80" />
+                            <DataGridTextColumn Header="Y1 Section" Binding="{Binding Y1Section}" Width="100" />
+                            <DataGridTextColumn Header="Year2" Binding="{Binding Year2}" Width="80" />
+                            <DataGridTextColumn Header="Y2 Section" Binding="{Binding Y2Section}" Width="100" />
+                            <DataGridTextColumn Header="Year3" Binding="{Binding Year3}" Width="80" />
+                            <DataGridTextColumn Header="Y3 Section" Binding="{Binding Y3Section}" Width="100" />
+                            <DataGridTextColumn Header="Year4" Binding="{Binding Year4}" Width="80" />
+                            <DataGridTextColumn Header="Y4 Section" Binding="{Binding Y4Section}" Width="100" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="140" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Invalid Rows / Errors"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,12" />
+                    <DataGrid Grid.Row="1"
+                              ItemsSource="{Binding ErrorRows}"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              IsReadOnly="True"
+                              FontSize="14"
+                              EnableRowVirtualization="True"
+                              EnableColumnVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              ScrollViewer.CanContentScroll="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="File" Binding="{Binding SourceFileName}" Width="110" />
+                            <DataGridTextColumn Header="Row" Binding="{Binding RowNumber}" Width="55" />
+                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="3" Style="{StaticResource CardBorder}" Margin="0,16,0,0">
+            <TextBlock Text="{Binding SummaryText}"
+                       FontSize="16"
+                       Foreground="{StaticResource TextMutedBrush}" />
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,509 @@
+<UserControl x:Class="SchoolIdManagementSystem.Views.PhotoManagementView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:SchoolIdManagementSystem.Controls">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+
+        <Style x:Key="PhotoManagementTabItemStyle" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{StaticResource SchoolBlueDarkBrush}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="MinHeight" Value="48" />
+            <Setter Property="Padding" Value="22,12" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder"
+                                Background="#F8FBFF"
+                                BorderBrush="{StaticResource BorderSoftBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <TextBlock Text="{TemplateBinding Header}"
+                                       Foreground="{TemplateBinding Foreground}"
+                                       FontSize="{TemplateBinding FontSize}"
+                                       FontWeight="{TemplateBinding FontWeight}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="#EAF2FF" />
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#B8CDF8" />
+                                <Setter Property="Foreground" Value="{StaticResource SchoolBlueDarkBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SchoolBlueDarkBrush}" />
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource SchoolBlueDarkBrush}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PhotoManagementTabControlStyle" TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource PhotoManagementTabItemStyle}" />
+        </Style>
+
+        <DataTemplate x:Key="PhotoCardTemplate">
+            <Border Width="250"
+                    MinHeight="365"
+                    Style="{StaticResource CardBorder}"
+                    Margin="0,0,16,16">
+                <StackPanel>
+                    <controls:PhotoPreviewControl Width="135"
+                                                  Height="180"
+                                                  HorizontalAlignment="Center"
+                                                  ImagePath="{Binding DisplayPhotoPath}"
+                                                  RefreshKey="{Binding DataContext.PhotoRefreshToken, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                  PlaceholderText="No Photo"
+                                                  Margin="0,0,0,12" />
+
+                    <TextBlock Text="{Binding StudentName}"
+                               FontSize="17"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center" />
+                    <TextBlock Text="{Binding Lrn, StringFormat=LRN: {0}}"
+                               FontSize="13"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               TextAlignment="Center"
+                               Margin="0,4,0,10" />
+
+                    <Border Background="{StaticResource SchoolBlueLightBrush}"
+                            CornerRadius="10"
+                            Padding="10,5"
+                            HorizontalAlignment="Center"
+                            Margin="0,0,0,10">
+                        <TextBlock Text="{Binding Status}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource SchoolBlueDarkBrush}" />
+                    </Border>
+
+                    <TextBlock Text="{Binding WarningMessage}"
+                               FontSize="12"
+                               Foreground="#B45309"
+                               TextWrapping="Wrap"
+                               MinHeight="30"
+                               Margin="0,0,0,10" />
+
+                    <WrapPanel HorizontalAlignment="Center">
+                        <Button Content="Edit Crop"
+                                Style="{StaticResource SecondaryButton}"
+                                Command="{Binding DataContext.EditCropCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                Margin="0,0,6,6" />
+                        <Button Content="Replace Photo"
+                                Style="{StaticResource SecondaryButton}"
+                                Command="{Binding DataContext.ReplacePhotoCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                Margin="0,0,6,6" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="Select a folder, auto match by LRN, auto crop, then edit only photos that look wrong."
+                       Style="{StaticResource PageSubtitleText}" />
+        </StackPanel>
+
+        <TabControl Grid.Row="1"
+                    SelectedIndex="{Binding SelectedTabIndex}"
+                    Style="{StaticResource PhotoManagementTabControlStyle}"
+                    FontSize="15"
+                    Margin="0,0,0,16">
+            <TabItem Header="Auto Match &amp; Crop">
+                <Grid Margin="0,16,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel>
+                                <TextBlock Text="Auto Match &amp; Crop"
+                                           FontSize="22"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,0,8" />
+                                <TextBlock Text="{Binding SelectedFolder}"
+                                           FontSize="15"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="20,0,0,0">
+                                <Button Content="Select Photo Folder"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding SelectFolderCommand}"
+                                        Margin="0,0,10,0" />
+                                <Button Content="Start Auto Match &amp; Crop"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Command="{Binding StartAutoMatchCropCommand}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <ItemsControl Grid.Row="1" Margin="0,0,0,16">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <Border Style="{StaticResource CardBorder}" Width="160">
+                            <StackPanel>
+                                <TextBlock Text="{Binding TotalPhotosFound}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
+                                <TextBlock Text="Photos Found" FontSize="15" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorder}" Width="160">
+                            <StackPanel>
+                                <TextBlock Text="{Binding MatchedPhotos}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
+                                <TextBlock Text="Matched" FontSize="15" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorder}" Width="160">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CroppedPhotos}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
+                                <TextBlock Text="Cropped" FontSize="15" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorder}" Width="160">
+                            <StackPanel>
+                                <TextBlock Text="{Binding UnmatchedPhotos}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
+                                <TextBlock Text="Unmatched" FontSize="15" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorder}" Width="160">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Errors}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
+                                <TextBlock Text="Errors" FontSize="15" />
+                            </StackPanel>
+                        </Border>
+                    </ItemsControl>
+
+                    <Border Grid.Row="2" Style="{StaticResource CardBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel>
+                                <TextBlock Text="Done"
+                                           FontSize="24"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,0,8" />
+                                <TextBlock Text="Photos have been matched and cropped. You can review or edit them in Student Records."
+                                           FontSize="16"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    Content="Open Student Records"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding OpenStudentRecordsCommand}"
+                                    VerticalAlignment="Center"
+                                    Margin="24,0,0,0" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Webcam Capture">
+                <Grid Margin="0,16,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="390" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="360" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource CardBorder}" Margin="0,0,16,0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="Webcam Capture"
+                                           FontSize="24"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,0,8" />
+                                <TextBlock Text="Select a student, start the camera, capture a photo, then save it for crop processing."
+                                           FontSize="15"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,18" />
+
+                                <TextBlock Text="Select by Year and Section"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,0,8" />
+                                <TextBlock Text="School Year" FontSize="13" Foreground="{StaticResource TextMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding WebcamSchoolYears}"
+                                          SelectedItem="{Binding SelectedWebcamSchoolYear}"
+                                          FontSize="15"
+                                          Padding="8"
+                                          Margin="0,4,0,10" />
+                                <TextBlock Text="Year Level" FontSize="13" Foreground="{StaticResource TextMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding WebcamYearLevels}"
+                                          SelectedItem="{Binding SelectedWebcamYearLevel}"
+                                          FontSize="15"
+                                          Padding="8"
+                                          Margin="0,4,0,10" />
+                                <TextBlock Text="Section" FontSize="13" Foreground="{StaticResource TextMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding WebcamSections}"
+                                          SelectedItem="{Binding SelectedWebcamSection}"
+                                          FontSize="15"
+                                          Padding="8"
+                                          Margin="0,4,0,10" />
+                                <TextBlock Text="Student" FontSize="13" Foreground="{StaticResource TextMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding WebcamSectionStudents}"
+                                          SelectedItem="{Binding SelectedWebcamStudent}"
+                                          DisplayMemberPath="Fullname"
+                                          FontSize="15"
+                                          Padding="8"
+                                          Margin="0,4,0,18" />
+
+                                <TextBlock Text="Or Search by LRN / Fullname"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,0,8" />
+                                <TextBox Text="{Binding WebcamSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         FontSize="15"
+                                         Padding="10"
+                                         ToolTip="Search by LRN or fullname..."
+                                         Margin="0,0,0,8" />
+                                <ListBox ItemsSource="{Binding FilteredWebcamStudents}"
+                                         SelectedItem="{Binding SelectedWebcamStudent}"
+                                         DisplayMemberPath="Fullname"
+                                         FontSize="14"
+                                         Height="130"
+                                         Margin="0,0,0,18" />
+
+                                <TextBlock Text="Camera Device"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,0,8" />
+                                <ComboBox ItemsSource="{Binding WebcamDevices}"
+                                          SelectedItem="{Binding SelectedWebcamDevice}"
+                                          DisplayMemberPath="Name"
+                                          FontSize="15"
+                                          Padding="8"
+                                          Margin="0,0,0,8" />
+                                <WrapPanel Margin="0,0,0,18">
+                                    <Button Content="Refresh Cameras"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding RefreshWebcamDevicesCommand}"
+                                            Margin="0,0,8,8" />
+                                    <Button Content="Initialize Camera"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding InitializeCameraCommand}"
+                                            Margin="0,0,8,8" />
+                                </WrapPanel>
+
+                                <TextBlock Text="Capture Controls"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Margin="0,0,0,8" />
+                                <WrapPanel>
+                                    <Button Content="Capture Photo"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding CapturePhotoCommand}"
+                                            IsEnabled="{Binding HasSelectedWebcamStudent}"
+                                            Margin="0,0,8,8" />
+                                    <Button Content="Retake"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding RetakePhotoCommand}"
+                                            Margin="0,0,8,8" />
+                                    <Button Content="Save Photo"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding ProceedToCropCommand}"
+                                            IsEnabled="{Binding HasSelectedWebcamStudent}"
+                                            Margin="0,0,8,8" />
+                                    <Button Content="Open Crop Editor"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding OpenSelectedCropEditorCommand}"
+                                            IsEnabled="{Binding SelectedWebcamStudentHasPhoto}"
+                                            Margin="0,0,8,8" />
+                                    <Button Content="Clear Selection"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding ClearWebcamStudentSelectionCommand}"
+                                            Margin="0,0,8,8" />
+                                </WrapPanel>
+
+                                <TextBlock Text="{Binding CapturedWebcamPhotoPath, StringFormat=Captured: {0}}"
+                                           FontSize="13"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,12,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource CardBorder}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Text="Live Camera Preview"
+                                       FontSize="22"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,12" />
+
+                            <Border Grid.Row="1"
+                                    Background="#111827"
+                                    CornerRadius="8"
+                                    ClipToBounds="True"
+                                    MinHeight="420">
+                                <Grid>
+                                    <TextBlock Text="No camera preview yet"
+                                               Foreground="White"
+                                               FontSize="18"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                    <Image Source="{Binding CameraPreviewSource}"
+                                           Stretch="Uniform"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource CardBorder}" Margin="16,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Selected Student"
+                                       FontSize="22"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,12" />
+
+                            <StackPanel Visibility="{Binding HasSelectedWebcamStudent, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <controls:PhotoPreviewControl Width="180"
+                                                              Height="240"
+                                                              HorizontalAlignment="Center"
+                                                              ImagePath="{Binding SelectedWebcamStudentPhotoPath}"
+                                                              RefreshKey="{Binding PhotoRefreshToken}"
+                                                              PlaceholderText="No Photo"
+                                                              Margin="0,0,0,14" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="105" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Text="Fullname:" FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,8" />
+                                    <TextBlock Grid.Column="1" Text="{Binding SelectedWebcamStudent.Fullname}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                                    <TextBlock Grid.Row="1" Text="LRN:" FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,8" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedWebcamStudent.Lrn}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+
+                                    <TextBlock Grid.Row="2" Text="Grade Level:" FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,8" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedWebcamStudentYearLevel}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+
+                                    <TextBlock Grid.Row="3" Text="Section:" FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,8" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedWebcamStudentSection}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                                    <TextBlock Grid.Row="4" Text="Track Code:" FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,8" />
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SelectedWebcamStudent.TrackCode}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                                    <TextBlock Grid.Row="5" Text="Photo Status:" FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,8" />
+                                    <Border Grid.Row="5"
+                                            Grid.Column="1"
+                                            Background="{StaticResource SchoolBlueLightBrush}"
+                                            CornerRadius="10"
+                                            Padding="10,5"
+                                            HorizontalAlignment="Left"
+                                            Margin="0,0,0,8">
+                                        <TextBlock Text="{Binding SelectedWebcamStudent.PhotoStatus}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource SchoolBlueDarkBrush}" />
+                                    </Border>
+                                </Grid>
+
+                                <WrapPanel Margin="0,12,0,0">
+                                    <Button Content="Clear Selection"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding ClearWebcamStudentSelectionCommand}"
+                                            Margin="0,0,8,8" />
+                                    <Button Content="Open Crop Editor"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding OpenSelectedCropEditorCommand}"
+                                            Margin="0,0,8,8" />
+                                    <Button Content="Replace Photo"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding ReplacePhotoCommand}"
+                                            CommandParameter="{Binding SelectedWebcamStudent}"
+                                            Margin="0,0,8,8" />
+                                </WrapPanel>
+                            </StackPanel>
+
+                            <TextBlock Text="Please select a student before capturing a photo."
+                                       FontSize="15"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasSelectedWebcamStudent}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+        </TabControl>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}">
+            <TextBlock Text="{Binding StatusMessage}"
+                       FontSize="15"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       TextWrapping="Wrap" />
+        </Border>
+    </Grid>
+</UserControl>

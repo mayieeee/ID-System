@@ -1,0 +1,234 @@
+<UserControl x:Class="SchoolIdManagementSystem.Views.IdPreviewPrintingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <Style x:Key="PrintFieldLabel" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <Button Content="← Back to Student Records"
+                    Style="{StaticResource SecondaryButton}"
+                    Command="{Binding BackToStudentRecordsCommand}"
+                    Visibility="{Binding HasStudentRecordsReturnContext, Converter={StaticResource BoolToVisibilityConverter}}"
+                    HorizontalAlignment="Left"
+                    Margin="0,0,0,10" />
+            <TextBlock Text="Select students, preview the page layout, then print using the fixed template renderer."
+                       Style="{StaticResource PageSubtitleText}" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="410" />
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource CardBorder}" Padding="26" Margin="0,0,24,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel>
+                        <TextBlock Text="Select Students" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,16" />
+                        <TextBox Text="{Binding StudentSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 FontSize="15"
+                                 Padding="10"
+                                 ToolTip="Search by LRN or fullname"
+                                 Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,10,0">
+                                <TextBlock Text="School Year" Style="{StaticResource PrintFieldLabel}" />
+                                <ComboBox ItemsSource="{Binding SchoolYears}"
+                                          SelectedItem="{Binding SelectedSchoolYear}"
+                                          FontSize="14"
+                                          Padding="6" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                <TextBlock Text="Year Level" Style="{StaticResource PrintFieldLabel}" />
+                                <ComboBox ItemsSource="{Binding YearLevels}"
+                                          SelectedItem="{Binding SelectedYearLevel}"
+                                          FontSize="14"
+                                          Padding="6" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Section" Style="{StaticResource PrintFieldLabel}" />
+                        <ComboBox ItemsSource="{Binding Sections}"
+                                  SelectedItem="{Binding SelectedSection}"
+                                  FontSize="14"
+                                  Padding="6"
+                                  Margin="0,0,0,18" />
+
+                    </StackPanel>
+
+                    <DataGrid x:Name="StudentSelectionGrid"
+                              Grid.Row="1"
+                              ItemsSource="{Binding FilteredStudents}"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              IsReadOnly="False"
+                              SelectionMode="Extended"
+                              SelectionUnit="FullRow"
+                              HeadersVisibility="Column"
+                              FontSize="13"
+                              RowHeight="36"
+                              ColumnHeaderHeight="34"
+                              MinHeight="395"
+                              GridLinesVisibility="Horizontal"
+                              EnableRowVirtualization="True"
+                              EnableColumnVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              ScrollViewer.CanContentScroll="True"
+                              ScrollViewer.VerticalScrollBarVisibility="Auto"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="MinHeight" Value="34" />
+                                <EventSetter Event="PreviewMouseLeftButtonDown" Handler="StudentRow_PreviewMouseLeftButtonDown" />
+                                <EventSetter Event="MouseEnter" Handler="StudentRow_MouseEnter" />
+                                <EventSetter Event="PreviewMouseLeftButtonUp" Handler="StudentRow_PreviewMouseLeftButtonUp" />
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Print" Width="70">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  ToolTip="Select this student for printing">
+                                            <CheckBox.LayoutTransform>
+                                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                                            </CheckBox.LayoutTransform>
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Fullname" Binding="{Binding Fullname}" Width="*" IsReadOnly="True" />
+                            <DataGridTextColumn Header="LRN" Binding="{Binding Lrn}" Width="145" IsReadOnly="True" />
+                            <DataGridTextColumn Header="Photo" Binding="{Binding PhotoStatus}" Width="85" IsReadOnly="True" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Grid.Row="2"
+                               Text="{Binding SelectedCountText}"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource SchoolBlueBrush}"
+                               Margin="0,14,0,0" />
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="26" Margin="0,0,24,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="Print Settings" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,18" />
+
+                    <TextBlock Text="Template" Style="{StaticResource PrintFieldLabel}" />
+                    <ComboBox ItemsSource="{Binding Templates}"
+                              SelectedItem="{Binding SelectedTemplate}"
+                              DisplayMemberPath="TemplateName"
+                              FontSize="15"
+                              Padding="8"
+                              Margin="0,0,0,16" />
+
+                    <TextBlock Text="Print Type" Style="{StaticResource PrintFieldLabel}" />
+                    <ComboBox ItemsSource="{Binding PrintTypes}"
+                              SelectedItem="{Binding SelectedPrintType}"
+                              FontSize="15"
+                              Padding="8"
+                              Margin="0,0,0,16" />
+
+                    <TextBlock Text="Printer" Style="{StaticResource PrintFieldLabel}" />
+                    <ComboBox ItemsSource="{Binding Printers}"
+                              SelectedItem="{Binding SelectedPrinter}"
+                              FontSize="14"
+                              Padding="8"
+                              Margin="0,0,0,16" />
+
+                    <TextBlock Text="Paper Size" Style="{StaticResource PrintFieldLabel}" />
+                    <ComboBox ItemsSource="{Binding PaperSizes}"
+                              SelectedItem="{Binding SelectedPaperSize}"
+                              DisplayMemberPath="Name"
+                              FontSize="15"
+                              Padding="8"
+                              Margin="0,0,0,16" />
+
+                    <TextBlock Text="Paper Orientation" Style="{StaticResource PrintFieldLabel}" />
+                    <ComboBox ItemsSource="{Binding PaperOrientations}"
+                              SelectedItem="{Binding SelectedPaperOrientation}"
+                              FontSize="15"
+                              Padding="8"
+                              Margin="0,0,0,16" />
+
+                    <TextBlock Text="ID Placement / Rotation" Style="{StaticResource PrintFieldLabel}" />
+                    <ComboBox ItemsSource="{Binding IdPlacementOptions}"
+                              SelectedItem="{Binding SelectedIdPlacement}"
+                              FontSize="15"
+                              Padding="8"
+                              Margin="0,0,0,16" />
+
+                    <TextBlock Text="IDs Per Page" Style="{StaticResource PrintFieldLabel}" />
+                    <ComboBox ItemsSource="{Binding IdsPerPageOptions}"
+                              SelectedItem="{Binding SelectedIdsPerPage}"
+                              FontSize="15"
+                              Padding="8"
+                              Margin="0,0,0,16" />
+
+                    <TextBlock Text="Spacing Between IDs (cm)" Style="{StaticResource PrintFieldLabel}" />
+                    <TextBox Text="{Binding SpacingBetweenIdsCm, UpdateSourceTrigger=PropertyChanged}"
+                             FontSize="15"
+                             Padding="8"
+                             Margin="0,0,0,18" />
+
+                    <Button Content="Generate Print Preview"
+                            Style="{StaticResource PrimaryButton}"
+                            Command="{Binding GeneratePreviewCommand}"
+                            Margin="0,0,0,12" />
+
+                    <Button Content="Refresh Template Preview"
+                            Style="{StaticResource SecondaryButton}"
+                            Command="{Binding RefreshTemplatePreviewCommand}"
+                            Margin="0,0,0,12" />
+
+                    <Button Content="Cancel / Clear Preview"
+                            Style="{StaticResource SecondaryButton}"
+                            Command="{Binding ClearPreviewCommand}" />
+
+                    <Border Background="#EEF6FF" CornerRadius="8" Padding="14" Margin="0,22,0,0">
+                        <TextBlock Text="Portrait templates can be rotated 90 degrees for printing so they fit sideways on paper. The Windows print dialog still appears before printing. Preview zoom does not change print size."
+                                   TextWrapping="Wrap"
+                                   FontSize="13"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                    </Border>
+                </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,20,0,0">
+            <TextBlock Text="{Binding StatusMessage}" FontSize="15" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+        </Border>
+    </Grid>
+</UserControl>

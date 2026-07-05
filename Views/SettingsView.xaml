@@ -1,0 +1,190 @@
+<UserControl x:Class="SchoolIdManagementSystem.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="Set the school year, printing defaults, backup reminders, access passcode, and facilitator names."
+                       Style="{StaticResource PageSubtitleText}" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="General" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <TextBlock Text="Current School Year" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding CurrentSchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                                     FontSize="15"
+                                     Padding="10"
+                                     Margin="0,5,0,12" />
+
+                            <TextBlock Text="School Name (optional)" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding SchoolName, UpdateSourceTrigger=PropertyChanged}"
+                                     FontSize="15"
+                                     Padding="10"
+                                     Margin="0,5,0,8" />
+                            <TextBlock Text="School name is only for app display. School logo and address are already part of the fixed ID template image."
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       FontSize="13"
+                                       Margin="0,0,0,14" />
+
+                            <Button Content="Save General Settings"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding SaveGeneralCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="Printing" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <TextBlock Text="Default Printer" FontWeight="SemiBold" />
+                            <ComboBox ItemsSource="{Binding Printers}"
+                                      SelectedItem="{Binding DefaultPrinter}"
+                                      FontSize="15"
+                                      Padding="8"
+                                      Margin="0,5,0,12" />
+
+                            <TextBlock Text="Default ID Template" FontWeight="SemiBold" />
+                            <ComboBox ItemsSource="{Binding Templates}"
+                                      SelectedItem="{Binding DefaultTemplate}"
+                                      DisplayMemberPath="TemplateName"
+                                      FontSize="15"
+                                      Padding="8"
+                                      Margin="0,5,0,14" />
+
+                            <Button Content="Save Printing Settings"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding SavePrintingCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="Access" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <TextBlock Text="Main System Password / Passcode" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding SystemPasscode, UpdateSourceTrigger=PropertyChanged}"
+                                     FontSize="15"
+                                     Padding="10"
+                                     Margin="0,5,0,14" />
+                            <Button Content="Save Passcode"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding SaveAccessCommand}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="Backup" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <TextBlock Text="{Binding LastBackupDate, StringFormat=Last Backup: {0}}"
+                                       FontSize="15"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Margin="0,0,0,12" />
+
+                            <TextBlock Text="Backup Location" FontWeight="SemiBold" />
+                            <Grid Margin="0,5,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="110" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Text="{Binding BackupLocation, UpdateSourceTrigger=PropertyChanged}"
+                                         FontSize="14"
+                                         Padding="10"
+                                         Margin="0,0,8,0" />
+                                <Button Grid.Column="1"
+                                        Content="Browse"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding BrowseBackupLocationCommand}" />
+                            </Grid>
+
+                            <TextBlock Text="Backup Reminder Days" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding BackupReminderDays, UpdateSourceTrigger=PropertyChanged}"
+                                     FontSize="15"
+                                     Padding="10"
+                                     Margin="0,5,0,14" />
+
+                            <Button Content="Save Backup Settings"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding SaveBackupCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorder}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="220" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel>
+                                <TextBlock Text="Facilitators" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                <TextBlock Text="Add, edit, or remove facilitator names used by printing and records."
+                                           FontSize="14"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Margin="0,0,0,12" />
+                            </StackPanel>
+
+                            <DataGrid Grid.Row="1"
+                                      ItemsSource="{Binding Facilitators}"
+                                      SelectedItem="{Binding SelectedFacilitator}"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      FontSize="14"
+                                      HeadersVisibility="Column"
+                                      EnableRowVirtualization="True"
+                                      EnableColumnVirtualization="True"
+                                      VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling"
+                                      ScrollViewer.CanContentScroll="True"
+                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" IsReadOnly="True" />
+                                    <DataGridTextColumn Header="Department" Binding="{Binding Department}" Width="*" IsReadOnly="True" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                                <TextBlock Text="Facilitator Name" FontWeight="SemiBold" />
+                                <TextBox Text="{Binding FacilitatorName, UpdateSourceTrigger=PropertyChanged}"
+                                         FontSize="15"
+                                         Padding="10"
+                                         Margin="0,5,0,8" />
+
+                                <TextBlock Text="Department (optional)" FontWeight="SemiBold" />
+                                <TextBox Text="{Binding FacilitatorDepartment, UpdateSourceTrigger=PropertyChanged}"
+                                         FontSize="15"
+                                         Padding="10"
+                                         Margin="0,5,0,12" />
+
+                                <WrapPanel>
+                                    <Button Content="Add" Style="{StaticResource PrimaryButton}" Command="{Binding AddFacilitatorCommand}" Margin="0,0,8,8" />
+                                    <Button Content="Update" Style="{StaticResource SecondaryButton}" Command="{Binding UpdateFacilitatorCommand}" Margin="0,0,8,8" />
+                                    <Button Content="Remove" Style="{StaticResource SecondaryButton}" Command="{Binding RemoveFacilitatorCommand}" Margin="0,0,8,8" />
+                                    <Button Content="Clear" Style="{StaticResource SecondaryButton}" Command="{Binding ClearFacilitatorFormCommand}" Margin="0,0,8,8" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,16,0,0">
+            <TextBlock Text="{Binding StatusMessage}" FontSize="15" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+        </Border>
+    </Grid>
+</UserControl>
