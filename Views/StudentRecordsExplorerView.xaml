@@ -343,22 +343,58 @@
                         <TextBox Text="{Binding SelectedStudent.TrackCode, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
                         <TextBlock Text="Guardian" />
                         <TextBox Text="{Binding SelectedStudent.Guardian, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Year1" />
-                        <TextBox Text="{Binding SelectedStudent.Year1, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Y1 Section" />
-                        <TextBox Text="{Binding SelectedStudent.Y1Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Year2" />
-                        <TextBox Text="{Binding SelectedStudent.Year2, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Y2 Section" />
-                        <TextBox Text="{Binding SelectedStudent.Y2Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Year3" />
-                        <TextBox Text="{Binding SelectedStudent.Year3, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Y3 Section" />
-                        <TextBox Text="{Binding SelectedStudent.Y3Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Year4" />
-                        <TextBox Text="{Binding SelectedStudent.Year4, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Y4 Section" />
-                        <TextBox Text="{Binding SelectedStudent.Y4Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
+                        <TextBlock Text="School Year / Grade and Section History"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,10" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Margin="0,0,6,8">
+                                <TextBlock Text="Grade 11 / Year1" />
+                                <TextBox Text="{Binding SelectedStudent.Year1, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="6,0,0,8">
+                                <TextBlock Text="Section" />
+                                <TextBox Text="{Binding SelectedStudent.Y1Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Margin="0,0,6,8">
+                                <TextBlock Text="Grade 12 / Year2" />
+                                <TextBox Text="{Binding SelectedStudent.Year2, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,0,0,8">
+                                <TextBlock Text="Section" />
+                                <TextBox Text="{Binding SelectedStudent.Y2Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Margin="0,0,6,8">
+                                <TextBlock Text="Year3" />
+                                <TextBox Text="{Binding SelectedStudent.Year3, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="6,0,0,8">
+                                <TextBlock Text="Section" />
+                                <TextBox Text="{Binding SelectedStudent.Y3Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="3" Margin="0,0,6,0">
+                                <TextBlock Text="Year4" />
+                                <TextBox Text="{Binding SelectedStudent.Year4, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="3" Grid.Column="1" Margin="6,0,0,0">
+                                <TextBlock Text="Section" />
+                                <TextBox Text="{Binding SelectedStudent.Y4Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
                         <TextBlock Text="School Year" />
                         <TextBox Text="{Binding SelectedStudent.SchoolYear, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,18" />
 

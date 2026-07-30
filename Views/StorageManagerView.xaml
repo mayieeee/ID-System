@@ -1,0 +1,275 @@
+<UserControl x:Class="SchoolIdManagementSystem.Views.StorageManagerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,18">
+            <StackPanel>
+                <TextBlock Text="View where the system keeps its database, photos, templates, backups, and safe cleanup tools."
+                           Style="{StaticResource PageSubtitleText}" />
+                <TextBlock Text="{Binding LastScannedText}"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           FontSize="13"
+                           Margin="0,6,0,0" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Open Data Folder"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding OpenDataFolderCommand}"
+                        Margin="0,0,8,0" />
+                <Button Content="Refresh Storage Info"
+                        Style="{StaticResource PrimaryButton}"
+                        Command="{Binding RefreshCommand}" />
+            </StackPanel>
+        </DockPanel>
+
+        <ScrollViewer x:Name="StorageScrollViewer"
+                      Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      PreviewMouseWheel="StorageScrollViewer_OnPreviewMouseWheel">
+            <StackPanel>
+                <Grid Margin="0,0,0,18">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource CardBorder}" Padding="20" Margin="0,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="Storage Usage" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding TotalUsedText, StringFormat=Total system storage used: {0}}"
+                                       Foreground="{StaticResource SchoolBlueDarkBrush}"
+                                       FontSize="18"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,14" />
+                            <DataGrid ItemsSource="{Binding StorageLocations}"
+                                      SelectedItem="{Binding SelectedLocation}"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      IsReadOnly="True"
+                                      HeadersVisibility="Column"
+                                      FontSize="13"
+                                      MinHeight="260"
+                                      EnableRowVirtualization="True"
+                                      EnableColumnVirtualization="True"
+                                      VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling"
+                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Item" Binding="{Binding Name}" Width="145" />
+                                    <DataGridTextColumn Header="Size" Binding="{Binding DisplaySize}" Width="90" />
+                                    <DataGridTextColumn Header="Location" Binding="{Binding Path}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="20" Margin="10,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Where is my data stored?" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="The system stores student records in a local SQLite database. Photos, signatures, templates, and backups are stored in local folders. The database stores records and file paths, while the folders store the actual image and template files."
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       FontSize="14"
+                                       Margin="0,0,0,16" />
+
+                            <TextBlock Text="Database Path" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding DatabasePath}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,12" />
+
+                            <TextBlock Text="Main Data Folder" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding DataFolderPath}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,16" />
+
+                            <WrapPanel>
+                                <Button Content="Copy Database Path"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding CopyDatabasePathCommand}"
+                                        Margin="0,0,8,8" />
+                                <Button Content="Open Photos Folder"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding OpenPhotosFolderCommand}"
+                                        Margin="0,0,8,8" />
+                                <Button Content="Open Templates Folder"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding OpenTemplatesFolderCommand}"
+                                        Margin="0,0,8,8" />
+                                <Button Content="Open Backups Folder"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding OpenBackupsFolderCommand}"
+                                        Margin="0,0,8,8" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Grid Margin="0,0,0,18">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource CardBorder}" Padding="20" Margin="0,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="Safe Cleanup" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="These cleanup actions do not delete the database, templates, original photos, or processed photos unless you intentionally purge a selected school year."
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       FontSize="14"
+                                       Margin="0,0,0,16" />
+
+                            <Button Content="Empty Deleted Photos"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding EmptyDeletedPhotosCommand}"
+                                    Margin="0,0,0,10" />
+                            <Button Content="Clear Preview Cache"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding ClearPreviewCacheCommand}"
+                                    Margin="0,0,0,16" />
+
+                            <TextBlock Text="Delete backups older than days" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <TextBox Text="{Binding DeleteBackupsOlderThanDays, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="90"
+                                         FontSize="15"
+                                         Padding="8"
+                                         Margin="0,0,8,0" />
+                                <Button Content="Delete Old Backups"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding DeleteOldBackupsCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="20" Margin="10,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Manage Backups" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding BackupReminderStatus}"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding BackupFolder, StringFormat=Folder: {0}}"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       TextWrapping="Wrap"
+                                       FontSize="13"
+                                       Margin="0,0,0,12" />
+                            <WrapPanel Margin="0,0,0,12">
+                                <Button Content="Choose Backup Folder"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding ChooseBackupFolderCommand}"
+                                        Margin="0,0,8,8" />
+                                <Button Content="Open Backups Folder"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding OpenBackupsFolderCommand}"
+                                        Margin="0,0,8,8" />
+                            </WrapPanel>
+                            <DataGrid ItemsSource="{Binding BackupFiles}"
+                                      SelectedItem="{Binding SelectedBackup}"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      IsReadOnly="True"
+                                      HeadersVisibility="Column"
+                                      FontSize="13"
+                                      MinHeight="180"
+                                      MaxHeight="240"
+                                      EnableRowVirtualization="True"
+                                      EnableColumnVirtualization="True"
+                                      VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Backup ZIP" Binding="{Binding FileName}" Width="*" />
+                                    <DataGridTextColumn Header="Created" Binding="{Binding DisplayCreatedAt}" Width="135" />
+                                    <DataGridTextColumn Header="Size" Binding="{Binding DisplaySize}" Width="85" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Button Content="Delete Selected Backup"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding DeleteSelectedBackupCommand}"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,12,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Grid Margin="0,0,0,18">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource CardBorder}" Padding="20" Margin="0,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="Purge Old School Year" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="Use this only after creating a backup. Linked files are moved to the deleted-photo holding folder before records are removed."
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       FontSize="14"
+                                       Margin="0,0,0,16" />
+
+                            <TextBlock Text="School Year" FontWeight="SemiBold" />
+                            <ComboBox ItemsSource="{Binding SchoolYears}"
+                                      SelectedItem="{Binding SelectedSchoolYear}"
+                                      FontSize="15"
+                                      Padding="8"
+                                      Margin="0,6,0,14" />
+
+                            <StackPanel Visibility="{Binding HasPurgeSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{Binding PurgeSummary.StudentCount, StringFormat=Students affected: {0:N0}}" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding PurgeSummary.OriginalPhotoSummary, StringFormat=Original photos: {0}}" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding PurgeSummary.ProcessedPhotoSummary, StringFormat=Processed photos: {0}}" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding PurgeSummary.PreviewPhotoSummary, StringFormat=Preview photos: {0}}" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding PurgeSummary.SignatureSummary, StringFormat=Signatures: {0}}" Margin="0,0,0,14" />
+                            </StackPanel>
+
+                            <WrapPanel>
+                                <Button Content="Create Backup First"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding CreateBackupFirstCommand}"
+                                        Margin="0,0,8,8" />
+                                <Button Content="Purge Selected School Year"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Command="{Binding PurgeSchoolYearCommand}"
+                                        Margin="0,0,8,8" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="20" Margin="10,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="App Information" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="App name: School ID Management and Printing System" Margin="0,0,0,6" />
+                            <TextBlock Text="Version: 1.1" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding BuildType, StringFormat=Build type: {0}}" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding BackupReminderStatus}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding DatabasePath, StringFormat=Database: {0}}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding DataFolderPath, StringFormat=Data Folder: {0}}" TextWrapping="Wrap" Margin="0,0,0,16" />
+                            <Button Content="Copy System Info"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding CopySystemInfoCommand}"
+                                    HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,16,0,0">
+            <DockPanel>
+                <TextBlock Text="{Binding StatusMessage}" FontSize="15" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                <TextBlock Text="Working..."
+                           DockPanel.Dock="Right"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource SchoolBlueDarkBrush}"
+                           Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

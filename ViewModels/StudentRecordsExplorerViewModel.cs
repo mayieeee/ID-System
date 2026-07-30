@@ -252,7 +252,9 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
                 Contains(student.TrackCode, SearchText) ||
                 Contains(student.PhotoStatus, SearchText));
 
-        foreach (var student in filtered.OrderBy(student => student.Fullname))
+        foreach (var student in filtered
+                     .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
+                     .ThenBy(student => student.Fullname))
         {
             Students.Add(student);
         }
@@ -491,6 +493,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
             File.Copy(dialog.FileName, storedPath, overwrite: true);
             SelectedStudent.SignaturePath = storedPath;
             StudentService.UpdateStudent(_originalSelectedLrn ?? SelectedStudent.Lrn, SelectedStudent);
+            AuditLogService.Record("SignatureReplaced", "Signature", AuditLogService.ResultSuccess, "Student signature added or replaced.", "Student", SelectedStudent.Lrn);
             RefreshSelectedStudentPhoto(SelectedStudent.Lrn, "Signature saved.");
         }
         catch
@@ -597,10 +600,18 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         }
 
         _currentPage = "Sections";
+        SectionFolders.Clear();
+        foreach (var section in StudentService.GetSectionFolders(CurrentSchoolYear))
+        {
+            SectionFolders.Add(section);
+        }
+
         Students.Clear();
         _sectionStudents.Clear();
         CloseDetails();
-        StatusMessage = "Open a section folder to view students.";
+        StatusMessage = SectionFolders.Count == 0
+            ? "No sections found for this school year."
+            : "Open a section folder to view students.";
         RaisePageStateChanged();
     }
 

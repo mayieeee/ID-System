@@ -31,11 +31,16 @@ public static class ExcelImportService
     {
         var result = new ExcelImportPreviewResult();
         var seenLrns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = filePaths.ToList();
+        var correlationId = AuditLogService.NewCorrelationId();
+        AuditLogService.Record("ExcelImportStarted", "Import", AuditLogService.ResultSuccess, $"Excel import preview started for {files.Count:N0} file(s).", correlationId: correlationId);
 
-        foreach (var filePath in filePaths)
+        foreach (var filePath in files)
         {
             PreviewFile(filePath, result, seenLrns);
         }
+
+        AuditLogService.Record("ExcelImportPreviewCompleted", "Import", result.Errors.Count == 0 ? AuditLogService.ResultSuccess : AuditLogService.ResultFailure, $"Excel import preview completed with {result.Rows.Count:N0} ready row(s) and {result.Errors.Count:N0} error(s).", correlationId: correlationId);
 
         return result;
     }
@@ -48,6 +53,8 @@ public static class ExcelImportService
     {
         var rowsList = rows.ToList();
         var errorsList = previewErrors.ToList();
+        var correlationId = AuditLogService.NewCorrelationId();
+        AuditLogService.Record("ExcelImportStarted", "Import", AuditLogService.ResultSuccess, $"Excel import save started for {rowsList.Count:N0} preview row(s).", correlationId: correlationId);
         var result = new ImportSaveResult
         {
             TotalRows = rowsList.Count,
@@ -84,6 +91,7 @@ public static class ExcelImportService
                     {
                         result.SkippedDuplicates++;
                         fileResult.SkippedDuplicates++;
+                        AuditLogService.Record("DuplicateRecordSkipped", "Import", AuditLogService.ResultSuccess, "Duplicate student record skipped during import.", "Student", row.Lrn, correlationId);
                         continue;
                     }
 
@@ -101,6 +109,7 @@ public static class ExcelImportService
                     result.SuccessfulImports++;
                     fileResult.UpdatedRecords++;
                     fileResult.SuccessfulImports++;
+                    AuditLogService.Record("DuplicateRecordUpdated", "Import", AuditLogService.ResultSuccess, "Duplicate student record updated during import.", "Student", row.Lrn, correlationId);
                     continue;
                 }
 
@@ -130,6 +139,8 @@ public static class ExcelImportService
                 ImportedAt = DateTime.UtcNow.ToString("O")
             });
         }
+
+        AuditLogService.Record("ExcelImportCompleted", "Import", result.Errors == 0 ? AuditLogService.ResultSuccess : AuditLogService.ResultFailure, $"Excel import completed: {result.SuccessfulImports:N0} saved, {result.Duplicates:N0} duplicate(s), {result.Errors:N0} error(s).", correlationId: correlationId);
 
         return result;
     }

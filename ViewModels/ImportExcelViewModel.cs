@@ -10,14 +10,16 @@ namespace SchoolIdManagementSystem.ViewModels;
 
 public sealed class ImportExcelViewModel : ViewModelBase
 {
+    private readonly Action<string>? _navigateTo;
     private string _schoolYear;
     private string _selectedFilesText = "No Excel file selected yet.";
     private string _summaryText = "Select one or more Excel files to preview records before saving.";
     private bool _updateDuplicates;
     private bool _isBusy;
 
-    public ImportExcelViewModel()
+    public ImportExcelViewModel(Action<string>? navigateTo = null)
     {
+        _navigateTo = navigateTo;
         _schoolYear = SettingsService.GetSetting("DefaultSchoolYear") ?? "2025-2026";
         PreviewRows = new ObservableCollection<ExcelStudentPreviewRow>();
         ErrorRows = new ObservableCollection<ImportErrorRow>();
@@ -171,7 +173,6 @@ public sealed class ImportExcelViewModel : ViewModelBase
         var answer = DialogService.ShowConfirmation(
             "Confirm Excel Import",
             $"Import {PreviewRows.Count:N0} valid student record(s) for school year {SchoolYear.Trim()}?",
-            "After importing, the system will use the SQLite database instead of repeatedly linking the Excel file.",
             "Import",
             "Cancel");
 
@@ -188,6 +189,18 @@ public sealed class ImportExcelViewModel : ViewModelBase
             var result = ExcelImportService.SavePreviewRows(PreviewRows, ErrorRows, SchoolYear.Trim(), duplicateAction);
             SettingsService.SetSetting("DefaultSchoolYear", SchoolYear.Trim());
             SummaryText = $"Import complete. {result.SummaryText}";
+            var success = DialogService.ShowConfirmation(
+                "Import Successful",
+                $"{result.SuccessfulImports:N0} student record(s) were imported successfully.",
+                "You can now view these records in Student Records.",
+                "View Student Records",
+                "Close",
+                DialogType.Success);
+
+            if (success.Confirmed)
+            {
+                _navigateTo?.Invoke("students");
+            }
         }
         catch (Exception ex)
         {

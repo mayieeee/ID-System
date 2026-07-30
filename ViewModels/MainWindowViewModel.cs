@@ -26,6 +26,8 @@ public sealed class MainWindowViewModel : ViewModelBase
             new("printing", "ID Preview and Printing", "\uE749"),
             new("templates", "Template Manager", "\uE8A5"),
             new("backup", "Backup and Restore", "\uE777"),
+            new("storage", "Storage Manager", "\uE8B7"),
+            new("audit", "Audit Log", "\uE9D9"),
             new("settings", "Settings", "\uE713")
         };
 
@@ -93,6 +95,18 @@ public sealed class MainWindowViewModel : ViewModelBase
         SetActiveNavigationItem(key);
     }
 
+    public void TimeoutToAccessScreen()
+    {
+        if (!_isAccessGranted)
+        {
+            return;
+        }
+
+        _isAccessGranted = false;
+        AuditLogService.Record("SessionTimeout", "Security", AuditLogService.ResultSuccess, "Session returned to access screen after inactivity.");
+        NavigateTo("access");
+    }
+
     private void GrantAccess()
     {
         _isAccessGranted = true;
@@ -105,12 +119,14 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             "access" => new AccessView(GrantAccess),
             "dashboard" => new DashboardView(NavigateTo),
-            "import" => new ImportExcelView(),
+            "import" => new ImportExcelView(NavigateTo),
             "students" => new StudentRecordsExplorerView(NavigateTo),
             "photos" => new PhotoManagementView(NavigateTo),
             "templates" => new TemplateManagementView(),
             "printing" => new IdPreviewPrintingView(NavigateTo),
             "backup" => new BackupRestoreView(),
+            "storage" => new StorageManagerView(),
+            "audit" => new AuditLogView(),
             "settings" => new SettingsView(NavigateTo),
             _ => new DashboardView(NavigateTo)
         };

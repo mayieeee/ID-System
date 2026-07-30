@@ -46,6 +46,7 @@ public static class TemplateService
             DatabaseService.Parameter("@IsDefault", isDefault ? 1 : 0),
             DatabaseService.Parameter("@CreatedAt", now),
             DatabaseService.Parameter("@UpdatedAt", now));
+        AuditLogService.Record("TemplateCreated", "Template", AuditLogService.ResultSuccess, "Template record created.", "Template", templateName);
     }
 
     public static void AddTemplate(IdTemplate template)
@@ -128,6 +129,7 @@ public static class TemplateService
                 DatabaseService.Parameter("@IsDefault", isDefault ? 1 : existing.IsDefault),
                 DatabaseService.Parameter("@UpdatedAt", now),
                 DatabaseService.Parameter("@Id", existing.Id));
+            AuditLogService.Record("TemplateEdited", "Template", AuditLogService.ResultSuccess, "Template image/layout files updated.", "Template", existing.Id.ToString());
         }
 
         return GetAllTemplates().First(template => string.Equals(template.TemplateName, templateName.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -161,6 +163,7 @@ public static class TemplateService
             """,
             DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
             DatabaseService.Parameter("@Id", templateId));
+        AuditLogService.Record("TemplateSetDefault", "Template", AuditLogService.ResultSuccess, "Template set as default.", "Template", templateId.ToString());
     }
 
     public static void ArchiveTemplate(int templateId)
@@ -175,6 +178,7 @@ public static class TemplateService
             """,
             DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
             DatabaseService.Parameter("@Id", templateId));
+        AuditLogService.Record("TemplateArchived", "Template", AuditLogService.ResultSuccess, "Template archived.", "Template", templateId.ToString());
     }
 
     public static void UpsertTemplateSide(
@@ -227,6 +231,7 @@ public static class TemplateService
             DatabaseService.Parameter("@IsDefault", isDefault ? 1 : existing.IsDefault),
             DatabaseService.Parameter("@UpdatedAt", now),
             DatabaseService.Parameter("@Id", existing.Id));
+        AuditLogService.Record("TemplateEdited", "Template", AuditLogService.ResultSuccess, $"{side} template side updated.", "Template", existing.Id.ToString());
     }
 
     public static void UpdateTemplateSideById(
@@ -260,6 +265,7 @@ public static class TemplateService
             DatabaseService.Parameter("@IsDefault", isDefault ? 1 : GetTemplateById(templateId)?.IsDefault ?? 0),
             DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
             DatabaseService.Parameter("@Id", templateId));
+        AuditLogService.Record("TemplateEdited", "Template", AuditLogService.ResultSuccess, $"{side} template side updated.", "Template", templateId.ToString());
     }
 
     public static IdTemplate? GetTemplateByName(string templateName)

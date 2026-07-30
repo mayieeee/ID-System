@@ -10,8 +10,8 @@
             <Setter Property="FontSize" Value="16" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="MinHeight" Value="48" />
-            <Setter Property="Padding" Value="22,12" />
-            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Padding" Value="16,10" />
+            <Setter Property="Margin" Value="0,0,8,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -174,7 +174,12 @@
                         </Grid>
                     </Border>
 
-                    <ItemsControl Grid.Row="1" Margin="0,0,0,16">
+                    <StackPanel Grid.Row="1" Margin="0,0,0,16">
+                    <TextBlock Text="Current Batch Summary"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,10" />
+                    <ItemsControl>
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel />
@@ -211,6 +216,7 @@
                             </StackPanel>
                         </Border>
                     </ItemsControl>
+                    </StackPanel>
 
                     <Border Grid.Row="2" Style="{StaticResource CardBorder}">
                         <Grid>
@@ -220,11 +226,11 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel>
-                                <TextBlock Text="Done"
+                                <TextBlock Text="{Binding AutoMatchStateTitle}"
                                            FontSize="24"
                                            FontWeight="SemiBold"
                                            Margin="0,0,0,8" />
-                                <TextBlock Text="Photos have been matched and cropped. You can review or edit them in Student Records."
+                                <TextBlock Text="{Binding AutoMatchStateDescription}"
                                            FontSize="16"
                                            Foreground="{StaticResource TextMutedBrush}"
                                            TextWrapping="Wrap" />
@@ -243,6 +249,10 @@
 
             <TabItem Header="Webcam Capture">
                 <Grid Margin="0,16,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="390" />
                         <ColumnDefinition Width="*" />
@@ -284,15 +294,7 @@
                                           FontSize="15"
                                           Padding="8"
                                           Margin="0,4,0,10" />
-                                <TextBlock Text="Student" FontSize="13" Foreground="{StaticResource TextMutedBrush}" />
-                                <ComboBox ItemsSource="{Binding WebcamSectionStudents}"
-                                          SelectedItem="{Binding SelectedWebcamStudent}"
-                                          DisplayMemberPath="Fullname"
-                                          FontSize="15"
-                                          Padding="8"
-                                          Margin="0,4,0,18" />
-
-                                <TextBlock Text="Or Search by LRN / Fullname"
+                                <TextBlock Text="Search by LRN / Fullname"
                                            FontSize="16"
                                            FontWeight="SemiBold"
                                            Margin="0,0,0,8" />
@@ -305,7 +307,7 @@
                                          SelectedItem="{Binding SelectedWebcamStudent}"
                                          DisplayMemberPath="Fullname"
                                          FontSize="14"
-                                         Height="130"
+                                         Height="230"
                                          Margin="0,0,0,18" />
 
                                 <TextBlock Text="Camera Device"
@@ -318,46 +320,21 @@
                                           FontSize="15"
                                           Padding="8"
                                           Margin="0,0,0,8" />
-                                <WrapPanel Margin="0,0,0,18">
-                                    <Button Content="Refresh Cameras"
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button Content="Refresh Camera List"
                                             Style="{StaticResource SecondaryButton}"
                                             Command="{Binding RefreshWebcamDevicesCommand}"
                                             Margin="0,0,8,8" />
-                                    <Button Content="Initialize Camera"
+                                    <Button Content="Start Camera Preview"
                                             Style="{StaticResource PrimaryButton}"
                                             Command="{Binding InitializeCameraCommand}"
                                             Margin="0,0,8,8" />
                                 </WrapPanel>
-
-                                <TextBlock Text="Capture Controls"
-                                           FontSize="16"
-                                           FontWeight="SemiBold"
-                                           Margin="0,0,0,8" />
-                                <WrapPanel>
-                                    <Button Content="Capture Photo"
-                                            Style="{StaticResource PrimaryButton}"
-                                            Command="{Binding CapturePhotoCommand}"
-                                            IsEnabled="{Binding HasSelectedWebcamStudent}"
-                                            Margin="0,0,8,8" />
-                                    <Button Content="Retake"
-                                            Style="{StaticResource SecondaryButton}"
-                                            Command="{Binding RetakePhotoCommand}"
-                                            Margin="0,0,8,8" />
-                                    <Button Content="Save Photo"
-                                            Style="{StaticResource SecondaryButton}"
-                                            Command="{Binding ProceedToCropCommand}"
-                                            IsEnabled="{Binding HasSelectedWebcamStudent}"
-                                            Margin="0,0,8,8" />
-                                    <Button Content="Open Crop Editor"
-                                            Style="{StaticResource SecondaryButton}"
-                                            Command="{Binding OpenSelectedCropEditorCommand}"
-                                            IsEnabled="{Binding SelectedWebcamStudentHasPhoto}"
-                                            Margin="0,0,8,8" />
-                                    <Button Content="Clear Selection"
-                                            Style="{StaticResource SecondaryButton}"
-                                            Command="{Binding ClearWebcamStudentSelectionCommand}"
-                                            Margin="0,0,8,8" />
-                                </WrapPanel>
+                                <TextBlock Text="Refresh Camera List reloads webcam devices. Start Camera Preview starts the selected camera."
+                                           FontSize="13"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,12" />
 
                                 <TextBlock Text="{Binding CapturedWebcamPhotoPath, StringFormat=Captured: {0}}"
                                            FontSize="13"
@@ -368,7 +345,7 @@
                         </ScrollViewer>
                     </Border>
 
-                    <Border Grid.Column="1" Style="{StaticResource CardBorder}">
+                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardBorder}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -400,7 +377,7 @@
                         </Grid>
                     </Border>
 
-                    <Border Grid.Column="2" Style="{StaticResource CardBorder}" Margin="16,0,0,0">
+                    <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardBorder}" Margin="16,0,0,0">
                         <StackPanel>
                             <TextBlock Text="Selected Student"
                                        FontSize="22"
@@ -493,6 +470,40 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="1"
+                            Grid.ColumnSpan="3"
+                            Style="{StaticResource CardBorder}"
+                            Margin="0,16,0,0">
+                        <WrapPanel>
+                            <Button Content="Refresh Camera List"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding RefreshWebcamDevicesCommand}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="Start Camera Preview"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding InitializeCameraCommand}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="Capture Photo"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding CapturePhotoCommand}"
+                                    IsEnabled="{Binding CanCaptureWebcamPhoto}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="Retake"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding RetakePhotoCommand}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="Save / Use Photo"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding ProceedToCropCommand}"
+                                    IsEnabled="{Binding HasSelectedWebcamStudent}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="Clear Selection"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding ClearWebcamStudentSelectionCommand}"
+                                    Margin="0,0,8,8" />
+                        </WrapPanel>
                     </Border>
                 </Grid>
             </TabItem>

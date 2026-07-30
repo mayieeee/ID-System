@@ -32,7 +32,8 @@ public static class SmartCropService
         var students = StudentService.GetAllStudents()
             .Where(student => !string.Equals(student.RecordStatus, "Archived", StringComparison.OrdinalIgnoreCase))
             .Where(student => !string.IsNullOrWhiteSpace(student.PhotoOriginalPath))
-            .OrderBy(student => student.Fullname)
+            .OrderBy(student => SchoolIdManagementSystem.Helpers.StudentNameSorter.SortKey(student.Fullname))
+            .ThenBy(student => student.Fullname)
             .ToList();
 
         using var classifier = new CascadeClassifier(cascadePath);

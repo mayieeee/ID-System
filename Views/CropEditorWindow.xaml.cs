@@ -1,5 +1,6 @@
 using System.Windows;
 using SchoolIdManagementSystem.Models;
+using SchoolIdManagementSystem.Services;
 
 namespace SchoolIdManagementSystem.Views;
 
@@ -8,6 +9,7 @@ public partial class CropEditorWindow : Window
     public CropEditorWindow(string lrn)
     {
         InitializeComponent();
+        WindowIconService.ApplyIcon(this);
         EditorHost.Content = new CropEditorView(lrn);
     }
 

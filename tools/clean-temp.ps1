@@ -134,8 +134,8 @@ else {
     Write-Step "Cleanup mode: safe temporary/build files will be deleted."
 }
 
-Write-Step "Checking safe build/cache folders..."
-$BuildFolders = @("bin", "obj", ".vs")
+Write-Step "Checking safe build/cache/publish folders..."
+$BuildFolders = @("bin", "obj", ".vs", "publish", "installer\Output")
 foreach ($folder in $BuildFolders) {
     Remove-SafeItem -Path (Join-Path $ProjectRoot.Path $folder) -Kind "folder"
 }

@@ -251,11 +251,6 @@ public sealed class TemplateManagementViewModel : ViewModelBase
         StatusMessage = string.IsNullOrWhiteSpace(result.WarningMessage)
             ? "Sample preview rendered using saved template layout files."
             : result.WarningMessage;
-
-        if (!string.IsNullOrWhiteSpace(result.WarningMessage))
-        {
-            DialogService.ShowWarning("Sample Preview", "The preview was rendered with warnings.", result.WarningMessage);
-        }
     }
 
     private void OpenFieldEditor()

@@ -1,4 +1,6 @@
 using System.Windows.Input;
+using System.Diagnostics;
+using System.IO;
 using SchoolIdManagementSystem.Models;
 using Microsoft.Win32;
 using SchoolIdManagementSystem.Helpers;
@@ -123,6 +125,22 @@ public sealed class BackupRestoreViewModel : ViewModelBase
         if (result.Success)
         {
             RefreshBackupReminder();
+            var answer = DialogService.ShowConfirmation(
+                "Backup Created",
+                "Backup ZIP created successfully.",
+                $"The backup was saved to:{Environment.NewLine}{result.FilePath}",
+                "Open Backup Folder",
+                "Close",
+                DialogType.Success);
+
+            if (answer.Confirmed && !string.IsNullOrWhiteSpace(result.FilePath))
+            {
+                OpenFolder(Path.GetDirectoryName(result.FilePath));
+            }
+        }
+        else
+        {
+            DialogService.ShowError("Backup Failed", "Backup could not be created.", result.Message);
         }
     }
 
@@ -197,5 +215,19 @@ public sealed class BackupRestoreViewModel : ViewModelBase
         ReminderMessage = daysSinceBackup >= BackupReminderDays
             ? $"Reminder: it has been {Math.Floor(daysSinceBackup)} day(s) since the last backup."
             : "Backup status looks good.";
+    }
+
+    private static void OpenFolder(string? folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+        {
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = folderPath,
+            UseShellExecute = true
+        });
     }
 }

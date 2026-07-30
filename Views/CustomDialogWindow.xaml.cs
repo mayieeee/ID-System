@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using SchoolIdManagementSystem.Models;
+using SchoolIdManagementSystem.Services;
 
 namespace SchoolIdManagementSystem.Views;
 
@@ -17,6 +18,7 @@ public partial class CustomDialogWindow : Window
         bool safeDefaultFocus)
     {
         InitializeComponent();
+        WindowIconService.ApplyIcon(this);
 
         DialogTitle = title;
         MainMessage = mainMessage;
