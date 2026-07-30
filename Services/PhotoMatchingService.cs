@@ -101,7 +101,8 @@ public static class PhotoMatchingService
             .Where(student => !string.Equals(student.RecordStatus, "Archived", StringComparison.OrdinalIgnoreCase))
             .Where(student => string.IsNullOrWhiteSpace(student.PhotoOriginalPath))
             .Where(student => !matchedLrns.Contains(student.Lrn))
-            .OrderBy(student => student.Fullname)
+            .OrderBy(student => SchoolIdManagementSystem.Helpers.StudentNameSorter.SortKey(student.Fullname))
+            .ThenBy(student => student.Fullname)
             .ToList();
 
         result.Summary.MissingPhotos = studentsWithoutPhotos.Count;

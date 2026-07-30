@@ -49,16 +49,41 @@ public static class PrintLayoutService
             return pages;
         }
 
-        if (printType is "Print Front Only" or "Print Front and Back")
+        if (printType == "Print Front and Back")
+        {
+            var frontPages = new List<PrintPreviewPage>();
+            var backPages = new List<PrintPreviewPage>();
+            AddPages(frontPages, cards, idsPerPage, paperSize, paperOrientation, idPlacement, spacingCm, "Front", card => card.FrontImage);
+            AddPages(backPages, cards, idsPerPage, paperSize, paperOrientation, idPlacement, spacingCm, "Back", card => card.BackImage);
+
+            for (var index = 0; index < Math.Max(frontPages.Count, backPages.Count); index++)
+            {
+                if (index < frontPages.Count)
+                {
+                    pages.Add(frontPages[index]);
+                }
+
+                if (index < backPages.Count)
+                {
+                    pages.Add(backPages[index]);
+                }
+            }
+
+            RenumberPages(pages);
+            return pages;
+        }
+
+        if (printType == "Print Front Only")
         {
             AddPages(pages, cards, idsPerPage, paperSize, paperOrientation, idPlacement, spacingCm, "Front", card => card.FrontImage);
         }
 
-        if (printType is "Print Back Only" or "Print Front and Back")
+        if (printType == "Print Back Only")
         {
             AddPages(pages, cards, idsPerPage, paperSize, paperOrientation, idPlacement, spacingCm, "Back", card => card.BackImage);
         }
 
+        RenumberPages(pages);
         return pages;
     }
 
@@ -255,5 +280,13 @@ public static class PrintLayoutService
         };
 
         context.DrawText(formatted, new Point(rect.X, rect.Y + (rect.Height - formatted.Height) / 2));
+    }
+
+    private static void RenumberPages(IReadOnlyList<PrintPreviewPage> pages)
+    {
+        for (var index = 0; index < pages.Count; index++)
+        {
+            pages[index].PageNumber = index + 1;
+        }
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SchoolIdManagementSystem.Helpers;
 using SchoolIdManagementSystem.Models;
 using System.IO;
 
@@ -28,6 +29,7 @@ public static class StudentService
             );
             """,
             StudentParameters(student));
+        AuditLogService.Record("StudentCreated", "Student", AuditLogService.ResultSuccess, "Student record created.", "Student", student.Lrn);
     }
 
     public static void UpdateStudent(Student student)
@@ -67,6 +69,7 @@ public static class StudentService
             WHERE Lrn = @OriginalLrn;
             """,
             [.. StudentParameters(student), DatabaseService.Parameter("@OriginalLrn", originalLrn)]);
+        AuditLogService.Record("StudentUpdated", "Student", AuditLogService.ResultSuccess, "Student record updated.", "Student", student.Lrn);
     }
 
     public static Student? GetStudentByLrn(string lrn)
@@ -84,7 +87,10 @@ public static class StudentService
 
     public static List<Student> GetAllStudents()
     {
-        return QueryStudents("SELECT * FROM Students ORDER BY Fullname;");
+        return QueryStudents("SELECT * FROM Students;")
+            .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
+            .ThenBy(student => student.Fullname)
+            .ToList();
     }
 
     public static List<SchoolYearFolder> GetSchoolYearFolders()
@@ -128,7 +134,8 @@ public static class StudentService
                 MatchesSection(student.Year2, student.Y2Section, yearLevel, sectionName) ||
                 MatchesSection(student.Year3, student.Y3Section, yearLevel, sectionName) ||
                 MatchesSection(student.Year4, student.Y4Section, yearLevel, sectionName))
-            .OrderBy(student => student.Fullname)
+            .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
+            .ThenBy(student => student.Fullname)
             .ToList();
     }
 
@@ -195,6 +202,7 @@ public static class StudentService
             """,
             DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
             DatabaseService.Parameter("@Lrn", lrn));
+        AuditLogService.Record("StudentArchived", "Student", AuditLogService.ResultSuccess, "Student record archived.", "Student", lrn);
     }
 
     public static void UpdateStudentOriginalPhoto(string lrn, string originalPhotoPath, string photoStatus)
@@ -214,6 +222,7 @@ public static class StudentService
             DatabaseService.Parameter("@PhotoStatus", photoStatus),
             DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
             DatabaseService.Parameter("@Lrn", lrn));
+        AuditLogService.Record("StudentPhotoAdded", "Photo", AuditLogService.ResultSuccess, $"Student original photo updated with status '{photoStatus}'.", "Student", lrn);
     }
 
     public static void ReplaceStudentOriginalPhoto(string lrn, string originalPhotoPath, string photoStatus)
@@ -234,6 +243,7 @@ public static class StudentService
             DatabaseService.Parameter("@PhotoStatus", photoStatus),
             DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
             DatabaseService.Parameter("@Lrn", lrn));
+        AuditLogService.Record("StudentPhotoReplaced", "Photo", AuditLogService.ResultSuccess, $"Student original photo replaced with status '{photoStatus}'.", "Student", lrn);
     }
 
     public static void UpdateStudentProcessedPhoto(string lrn, string processedPhotoPath, string photoStatus)
@@ -253,6 +263,7 @@ public static class StudentService
             DatabaseService.Parameter("@PhotoStatus", photoStatus),
             DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
             DatabaseService.Parameter("@Lrn", lrn));
+        AuditLogService.Record("StudentPhotoCropped", "Photo", AuditLogService.ResultSuccess, $"Student processed photo updated with status '{photoStatus}'.", "Student", lrn);
     }
 
     public static void UpdateStudentPhotoStatus(string lrn, string photoStatus)
@@ -267,6 +278,7 @@ public static class StudentService
             DatabaseService.Parameter("@PhotoStatus", photoStatus),
             DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
             DatabaseService.Parameter("@Lrn", lrn));
+        AuditLogService.Record("StudentPhotoStatusChanged", "Photo", AuditLogService.ResultSuccess, $"Student photo status changed to '{photoStatus}'.", "Student", lrn);
     }
 
     public static bool RemoveStudentPhoto(string lrn, out string? warningMessage)
@@ -309,6 +321,7 @@ public static class StudentService
             warningMessage = "The photo was removed from the student record, but one or more image files could not be moved.";
         }
 
+        AuditLogService.Record("StudentPhotoDeleted", "Photo", AuditLogService.ResultSuccess, allFilesMoved ? "Student photo removed and files moved to deleted storage." : "Student photo removed; one or more files could not be moved.", "Student", lrn);
         return true;
     }
 

@@ -73,12 +73,34 @@
                     <Border Style="{StaticResource CardBorder}">
                         <StackPanel>
                             <TextBlock Text="Access" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
-                            <TextBlock Text="Main System Password / Passcode" FontWeight="SemiBold" />
-                            <TextBox Text="{Binding SystemPasscode, UpdateSourceTrigger=PropertyChanged}"
+                            <TextBlock Text="Current Passcode" FontWeight="SemiBold" />
+                            <PasswordBox x:Name="CurrentPasscodeBox"
+                                         FontSize="15"
+                                         Padding="10"
+                                         Margin="0,5,0,12"
+                                         PasswordChanged="CurrentPasscodeBox_PasswordChanged" />
+
+                            <TextBlock Text="New Passcode" FontWeight="SemiBold" />
+                            <PasswordBox x:Name="NewPasscodeBox"
+                                         FontSize="15"
+                                         Padding="10"
+                                         Margin="0,5,0,12"
+                                         PasswordChanged="NewPasscodeBox_PasswordChanged" />
+
+                            <TextBlock Text="Confirm New Passcode" FontWeight="SemiBold" />
+                            <PasswordBox x:Name="ConfirmPasscodeBox"
+                                         FontSize="15"
+                                         Padding="10"
+                                         Margin="0,5,0,12"
+                                         PasswordChanged="ConfirmPasscodeBox_PasswordChanged" />
+
+                            <TextBlock Text="Session Timeout Minutes" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding InactivityTimeoutMinutes, UpdateSourceTrigger=PropertyChanged}"
                                      FontSize="15"
                                      Padding="10"
                                      Margin="0,5,0,14" />
-                            <Button Content="Save Passcode"
+
+                            <Button Content="Change Passcode"
                                     Style="{StaticResource PrimaryButton}"
                                     Command="{Binding SaveAccessCommand}" />
                         </StackPanel>

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using SchoolIdManagementSystem.Services;
 using SchoolIdManagementSystem.ViewModels;
 
 namespace SchoolIdManagementSystem.Views;
@@ -10,6 +11,7 @@ public partial class PrintPreviewWindow : Window
     public PrintPreviewWindow(IdPreviewPrintingViewModel viewModel)
     {
         InitializeComponent();
+        WindowIconService.ApplyIcon(this);
         DataContext = viewModel;
     }
 

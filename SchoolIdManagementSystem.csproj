@@ -9,6 +9,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="SchoolIdManagementSystem.Tests\**\*.cs" />
+    <None Remove="SchoolIdManagementSystem.Tests\**\*" />
+    <Page Remove="SchoolIdManagementSystem.Tests\**\*.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.102.3" />
     <PackageReference Include="ExcelDataReader" Version="3.7.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
@@ -21,6 +27,12 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Assets\SchoolLogo.png" Condition="Exists('Assets\SchoolLogo.png')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\app_icon.ico" Condition="Exists('Assets\app_icon.ico')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\app_icon.png" Condition="Exists('Assets\app_icon.png')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Templates\**\*.*" Condition="Exists('Templates')">

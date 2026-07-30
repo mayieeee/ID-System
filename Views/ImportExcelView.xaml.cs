@@ -5,9 +5,9 @@ namespace SchoolIdManagementSystem.Views;
 
 public partial class ImportExcelView : UserControl
 {
-    public ImportExcelView()
+    public ImportExcelView(Action<string>? navigateTo = null)
     {
         InitializeComponent();
-        DataContext = new ImportExcelViewModel();
+        DataContext = new ImportExcelViewModel(navigateTo);
     }
 }

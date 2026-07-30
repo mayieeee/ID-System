@@ -35,7 +35,7 @@
                                 Style="{StaticResource PrimaryButton}"
                                 Command="{Binding SelectFilesCommand}"
                                 Margin="0,0,12,0" />
-                        <Button Content="Import Preview"
+                        <Button Content="Import"
                                 Style="{StaticResource SecondaryButton}"
                                 Command="{Binding ImportCommand}" />
                     </StackPanel>

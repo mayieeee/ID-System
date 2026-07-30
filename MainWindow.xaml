@@ -65,7 +65,7 @@
                                        VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="Version 1 Setup"
+                    <TextBlock Text="Version 1.1"
                                Foreground="#CFE0FF"
                                FontSize="13"
                                Margin="12,12,12,0"

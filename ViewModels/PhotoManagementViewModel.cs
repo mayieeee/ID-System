@@ -19,6 +19,8 @@ public sealed class PhotoManagementViewModel : ViewModelBase
     private readonly Action<string>? _navigateTo;
     private string _selectedFolder = "No photo folder selected yet.";
     private string _statusMessage = "Select a photo folder, then start Auto Match & Crop.";
+    private string _autoMatchStateTitle = "Select a photo folder to begin.";
+    private string _autoMatchStateDescription = "Choose a folder containing JPG, JPEG, or PNG photos named by student LRN.";
     private string _selectedPhotoStatusFilter = "All";
     private int _selectedTabIndex;
     private int _photoRefreshToken;
@@ -115,6 +117,7 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         {
             _selectedFolder = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CanCaptureWebcamPhoto));
         }
     }
 
@@ -168,6 +171,8 @@ public sealed class PhotoManagementViewModel : ViewModelBase
     public int NeedsManualFixPhotos => _cropSummary.NeedsReview;
     public int ManualPhotos => PhotoCards.Count(row => string.Equals(row.Status, "Manual", StringComparison.OrdinalIgnoreCase));
     public int NoPhotoStudents => PhotoCards.Count(row => string.Equals(row.Status, "No Photo", StringComparison.OrdinalIgnoreCase));
+    public string AutoMatchStateTitle { get => _autoMatchStateTitle; private set { _autoMatchStateTitle = value; OnPropertyChanged(); } }
+    public string AutoMatchStateDescription { get => _autoMatchStateDescription; private set { _autoMatchStateDescription = value; OnPropertyChanged(); } }
 
     public string WebcamSearchText
     {
@@ -188,6 +193,7 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             _selectedWebcamSchoolYear = value;
             OnPropertyChanged();
             LoadWebcamYearLevels();
+            ApplyWebcamStudentFilter();
         }
     }
 
@@ -199,6 +205,7 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             _selectedWebcamYearLevel = value;
             OnPropertyChanged();
             LoadWebcamSections();
+            ApplyWebcamStudentFilter();
         }
     }
 
@@ -210,6 +217,7 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             _selectedWebcamSection = value;
             OnPropertyChanged();
             LoadWebcamSectionStudents();
+            ApplyWebcamStudentFilter();
         }
     }
 
@@ -226,6 +234,7 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             OnPropertyChanged(nameof(SelectedWebcamStudentYearLevel));
             OnPropertyChanged(nameof(SelectedWebcamStudentSection));
             OnPropertyChanged(nameof(SelectedWebcamStudentHasPhoto));
+            OnPropertyChanged(nameof(CanCaptureWebcamPhoto));
         }
     }
 
@@ -276,8 +285,11 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         {
             _isCameraRunning = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CanCaptureWebcamPhoto));
         }
     }
+
+    public bool CanCaptureWebcamPhoto => HasSelectedWebcamStudent && IsCameraRunning;
 
     private void SelectFolder()
     {
@@ -293,6 +305,8 @@ public sealed class PhotoManagementViewModel : ViewModelBase
 
         SelectedFolder = dialog.FolderName;
         StatusMessage = "Folder selected. Click Start Auto Match & Crop.";
+        AutoMatchStateTitle = "Ready to start matching.";
+        AutoMatchStateDescription = "Click Start Auto Match & Crop to process the selected folder.";
     }
 
     private async void StartAutoMatchAndCrop()
@@ -303,7 +317,9 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             return;
         }
 
-        StatusMessage = "Auto matching and cropping photos. Please wait...";
+        StatusMessage = "Processing photos...";
+        AutoMatchStateTitle = "Processing photos...";
+        AutoMatchStateDescription = "The system is matching filenames to LRNs and cropping matched photos.";
 
         try
         {
@@ -326,10 +342,14 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             StatusMessage = _matchSummary.MatchedPhotos == 0
                 ? "No matched photos were found. Make sure each photo filename is the student's LRN, such as 123456789012.jpg."
                 : "Photos have been matched and cropped. You can review or edit them in Student Records.";
+            AutoMatchStateTitle = "Done";
+            AutoMatchStateDescription = StatusMessage;
         }
         catch
         {
             StatusMessage = "Something went wrong while matching and cropping photos. Please check the selected folder and image files.";
+            AutoMatchStateTitle = "Processing could not finish.";
+            AutoMatchStateDescription = StatusMessage;
         }
     }
 
@@ -431,7 +451,9 @@ public sealed class PhotoManagementViewModel : ViewModelBase
     private void LoadWebcamStudents()
     {
         WebcamStudents.Clear();
-        foreach (var student in StudentService.GetAllStudents().OrderBy(student => student.Fullname))
+        foreach (var student in StudentService.GetAllStudents()
+                     .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
+                     .ThenBy(student => student.Fullname))
         {
             WebcamStudents.Add(student);
         }
@@ -517,7 +539,8 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         foreach (var student in WebcamStudents
                      .Where(student => string.Equals(student.SchoolYear?.Trim(), SelectedWebcamSchoolYear, StringComparison.OrdinalIgnoreCase))
                      .Where(student => string.Equals(GetSectionForYearLevel(student, SelectedWebcamYearLevel), SelectedWebcamSection, StringComparison.OrdinalIgnoreCase))
-                     .OrderBy(student => student.Fullname))
+                     .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
+                     .ThenBy(student => student.Fullname))
         {
             WebcamSectionStudents.Add(student);
         }
@@ -532,7 +555,25 @@ public sealed class PhotoManagementViewModel : ViewModelBase
                 student.Fullname.Contains(WebcamSearchText, StringComparison.OrdinalIgnoreCase) ||
                 student.Lrn.Contains(WebcamSearchText, StringComparison.OrdinalIgnoreCase));
 
-        foreach (var student in filtered.Take(80))
+        if (!string.IsNullOrWhiteSpace(SelectedWebcamSchoolYear))
+        {
+            filtered = filtered.Where(student => string.Equals(student.SchoolYear?.Trim(), SelectedWebcamSchoolYear, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(SelectedWebcamYearLevel))
+        {
+            filtered = filtered.Where(student => !string.IsNullOrWhiteSpace(GetSectionForYearLevel(student, SelectedWebcamYearLevel)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(SelectedWebcamSection))
+        {
+            filtered = filtered.Where(student => string.Equals(GetSectionForYearLevel(student, SelectedWebcamYearLevel), SelectedWebcamSection, StringComparison.OrdinalIgnoreCase));
+        }
+
+        foreach (var student in filtered
+                     .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
+                     .ThenBy(student => student.Fullname)
+                     .Take(80))
         {
             FilteredWebcamStudents.Add(student);
         }
@@ -663,6 +704,13 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             RefreshPhotoCard(SelectedWebcamStudent.Lrn, cropResult.Status == "Cropped"
                 ? "Webcam photo captured and auto-cropped."
                 : "Webcam photo captured. Manual crop needed.");
+            var refreshedStudent = StudentService.GetStudentByLrn(SelectedWebcamStudent.Lrn);
+            if (refreshedStudent is not null)
+            {
+                RefreshWebcamStudent(refreshedStudent);
+                SelectedWebcamStudent = refreshedStudent;
+                PhotoRefreshToken++;
+            }
 
             SelectedTabIndex = 1;
             CapturedWebcamPhotoPath = null;
@@ -707,7 +755,9 @@ public sealed class PhotoManagementViewModel : ViewModelBase
     {
         PhotoCards.Clear();
 
-        foreach (var student in StudentService.GetAllStudents().OrderBy(student => student.Fullname))
+        foreach (var student in StudentService.GetAllStudents()
+                     .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
+                     .ThenBy(student => student.Fullname))
         {
             PhotoCards.Add(CreatePhotoCard(student));
         }
@@ -763,7 +813,9 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             ? PhotoCards
             : PhotoCards.Where(row => string.Equals(row.Status, SelectedPhotoStatusFilter, StringComparison.OrdinalIgnoreCase));
 
-        foreach (var row in filtered.OrderBy(row => row.StudentName))
+        foreach (var row in filtered
+                     .OrderBy(row => StudentNameSorter.SortKey(row.StudentName))
+                     .ThenBy(row => row.StudentName))
         {
             FilteredPhotoCards.Add(row);
         }

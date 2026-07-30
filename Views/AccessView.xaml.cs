@@ -20,6 +20,16 @@ public partial class AccessView : UserControl
         _viewModel.Passcode = PasscodeBox.Password;
     }
 
+    private void NewPasscodeBox_PasswordChanged(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _viewModel.NewPasscode = NewPasscodeBox.Password;
+    }
+
+    private void ConfirmPasscodeBox_PasswordChanged(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _viewModel.ConfirmPasscode = ConfirmPasscodeBox.Password;
+    }
+
     private void PasscodeBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && _viewModel.SignInCommand.CanExecute(null))

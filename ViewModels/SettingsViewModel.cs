@@ -17,7 +17,10 @@ public sealed class SettingsViewModel : ViewModelBase
     private string _backupLocation = string.Empty;
     private int _backupReminderDays = 7;
     private string _lastBackupDate = "No backup recorded yet.";
-    private string _systemPasscode = string.Empty;
+    private string _currentPasscode = string.Empty;
+    private string _newPasscode = string.Empty;
+    private string _confirmPasscode = string.Empty;
+    private int _inactivityTimeoutMinutes = PasscodeService.DefaultInactivityTimeoutMinutes;
     private Facilitator? _selectedFacilitator;
     private string _facilitatorName = string.Empty;
     private string _facilitatorDepartment = string.Empty;
@@ -66,7 +69,10 @@ public sealed class SettingsViewModel : ViewModelBase
     public string BackupLocation { get => _backupLocation; set { _backupLocation = value; OnPropertyChanged(); } }
     public int BackupReminderDays { get => _backupReminderDays; set { _backupReminderDays = value <= 0 ? 1 : value; OnPropertyChanged(); } }
     public string LastBackupDate { get => _lastBackupDate; private set { _lastBackupDate = value; OnPropertyChanged(); } }
-    public string SystemPasscode { get => _systemPasscode; set { _systemPasscode = value; OnPropertyChanged(); } }
+    public string CurrentPasscode { get => _currentPasscode; set { _currentPasscode = value; OnPropertyChanged(); } }
+    public string NewPasscode { get => _newPasscode; set { _newPasscode = value; OnPropertyChanged(); } }
+    public string ConfirmPasscode { get => _confirmPasscode; set { _confirmPasscode = value; OnPropertyChanged(); } }
+    public int InactivityTimeoutMinutes { get => _inactivityTimeoutMinutes; set { _inactivityTimeoutMinutes = value <= 0 ? 1 : value; OnPropertyChanged(); } }
     public string FacilitatorName { get => _facilitatorName; set { _facilitatorName = value; OnPropertyChanged(); } }
     public string FacilitatorDepartment { get => _facilitatorDepartment; set { _facilitatorDepartment = value; OnPropertyChanged(); } }
     public string StatusMessage { get => _statusMessage; private set { _statusMessage = value; OnPropertyChanged(); } }
@@ -93,7 +99,7 @@ public sealed class SettingsViewModel : ViewModelBase
         DefaultPrinter = SettingsService.GetSetting("DefaultPrinter");
         BackupLocation = BackupService.GetDefaultBackupDestination();
         BackupReminderDays = BackupService.GetReminderDays();
-        SystemPasscode = SettingsService.GetSetting("SystemPasscode") ?? "admin123";
+        InactivityTimeoutMinutes = PasscodeService.GetInactivityTimeoutMinutes();
 
         var lastBackup = SettingsService.GetSetting(BackupService.LastBackupDateSettingKey);
         LastBackupDate = DateTime.TryParse(lastBackup, out var parsed)
@@ -135,6 +141,7 @@ public sealed class SettingsViewModel : ViewModelBase
 
         SettingsService.SetSetting("DefaultSchoolYear", CurrentSchoolYear.Trim());
         SettingsService.SetSetting("SchoolName", string.IsNullOrWhiteSpace(SchoolName) ? null : SchoolName.Trim());
+        AuditLogService.Record("SettingsChanged", "Settings", AuditLogService.ResultSuccess, "General settings changed.");
         StatusMessage = "General settings saved. School logo and address are handled by the fixed template image.";
     }
 
@@ -168,6 +175,7 @@ public sealed class SettingsViewModel : ViewModelBase
         SettingsService.SetSetting("DefaultPrinter", DefaultPrinter);
         SettingsService.SetSetting("DefaultTemplateId", DefaultTemplate.Id.ToString());
         TemplateService.SetDefaultTemplate(DefaultTemplate.Id);
+        AuditLogService.Record("SettingsChanged", "Settings", AuditLogService.ResultSuccess, "Printing defaults changed.");
 
         StatusMessage = "Printing defaults saved.";
     }
@@ -202,21 +210,24 @@ public sealed class SettingsViewModel : ViewModelBase
 
         SettingsService.SetSetting(BackupService.BackupDestinationSettingKey, BackupLocation);
         SettingsService.SetSetting(BackupService.BackupReminderDaysSettingKey, BackupReminderDays.ToString());
+        AuditLogService.Record("SettingsChanged", "Settings", AuditLogService.ResultSuccess, "Backup settings changed.");
         StatusMessage = "Backup settings saved.";
     }
 
     private void SaveAccess()
     {
-        if (string.IsNullOrWhiteSpace(SystemPasscode))
+        if (string.IsNullOrWhiteSpace(CurrentPasscode) ||
+            string.IsNullOrWhiteSpace(NewPasscode) ||
+            string.IsNullOrWhiteSpace(ConfirmPasscode))
         {
-            StatusMessage = "Passcode cannot be empty.";
+            StatusMessage = "Enter the current passcode, new passcode, and confirmation.";
             return;
         }
 
         var answer = DialogService.ShowConfirmation(
             "Change Passcode",
             "Change the main system passcode?",
-            "Teachers will need to use the new passcode the next time they open the system.",
+            $"The new passcode must be at least {PasscodeService.MinimumPasscodeLength} characters. Staff will need it the next time they open the system.",
             "Change Passcode",
             "Cancel",
             DialogType.Warning);
@@ -227,8 +238,19 @@ public sealed class SettingsViewModel : ViewModelBase
             return;
         }
 
-        SettingsService.SetSetting("SystemPasscode", SystemPasscode.Trim());
-        StatusMessage = "Main system passcode saved.";
+        try
+        {
+            PasscodeService.ChangePasscode(CurrentPasscode, NewPasscode, ConfirmPasscode);
+            PasscodeService.SetInactivityTimeoutMinutes(InactivityTimeoutMinutes);
+            CurrentPasscode = string.Empty;
+            NewPasscode = string.Empty;
+            ConfirmPasscode = string.Empty;
+            StatusMessage = "Main system passcode and timeout settings saved.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+        }
     }
 
     private void LoadFacilitators()

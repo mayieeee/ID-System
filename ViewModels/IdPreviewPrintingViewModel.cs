@@ -295,7 +295,9 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
 
     public string PreviewZoomPercent => $"{PreviewZoom * 100:0}%";
     public string PrintPreviewTitle => "Print Preview";
-    public string PageCountText => $"Page {SelectedPageNumber} of {Math.Max(PreviewPages.Count, 1)}";
+    public string PageCountText => SelectedPreviewPage is null
+        ? $"Page {SelectedPageNumber} of {Math.Max(PreviewPages.Count, 1)}"
+        : $"Page {SelectedPageNumber} of {Math.Max(PreviewPages.Count, 1)} - {SelectedPreviewPage.SideLabel}";
     public bool CanGoPreviousPage => PreviewPages.Count > 1 && SelectedPageNumber > 1;
     public bool CanGoNextPage => PreviewPages.Count > 1 && SelectedPageNumber < PreviewPages.Count;
     public bool CanPrint =>
@@ -463,7 +465,10 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
                 item.Student.Fullname.Contains(StudentSearchText, StringComparison.OrdinalIgnoreCase));
         }
 
-        foreach (var item in filtered.OrderBy(item => item.Student.Fullname).Take(500))
+        foreach (var item in filtered
+                     .OrderBy(item => StudentNameSorter.SortKey(item.Student.Fullname))
+                     .ThenBy(item => item.Student.Fullname)
+                     .Take(500))
         {
             FilteredStudents.Add(item);
         }
@@ -695,6 +700,7 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
         StatusMessage = warnings.Count == 0
             ? $"Preview ready: {selectedStudents.Count} student(s), {PreviewPages.Count} {SelectedPaperSize.Name} page(s). Template: {SelectedTemplate.TemplateName}. Rendered ID: {orientation} {firstRendered?.PixelWidth ?? 0} x {firstRendered?.PixelHeight ?? 0}px. {debugInfo}"
             : $"Preview ready with warning(s): {string.Join(" ", warnings.Take(3))} {debugInfo}";
+        AuditLogService.Record("PrintPreviewGenerated", "Printing", AuditLogService.ResultSuccess, $"Print preview generated for {selectedStudents.Count:N0} student(s) using template '{SelectedTemplate.TemplateName}'.", "Template", SelectedTemplate.Id.ToString());
         PreviewGenerated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -794,6 +800,7 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
             if (!printed)
             {
                 StatusMessage = "Printing cancelled.";
+                AuditLogService.Record("CardsPrinted", "Printing", AuditLogService.ResultCancelled, "Printing was cancelled before sending cards.", "Printer", SelectedPrinter);
                 return;
             }
 
@@ -812,6 +819,7 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
             }
 
             StatusMessage = "Print job sent to printer.";
+            AuditLogService.Record("CardsPrinted", "Printing", AuditLogService.ResultSuccess, $"Cards printed for {selectedStudents.Count:N0} student(s).", "Printer", SelectedPrinter);
             DialogService.ShowSuccess(
                 "Print Job Sent",
                 "Print job sent to printer.",
@@ -820,6 +828,8 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
         catch (Exception ex)
         {
             StatusMessage = "Printing failed. Please check your printer connection and settings.";
+            AuditLogService.Record("CardsPrinted", "Printing", AuditLogService.ResultFailure, "Card printing failed. See diagnostic logs for details.", "Printer", SelectedPrinter);
+            DiagnosticLogService.Error(nameof(IdPreviewPrintingViewModel), nameof(Print), "Printing failed.", null, ex);
             DialogService.ShowError(
                 "Printing Failed",
                 "Printing failed. Please check your printer connection and settings.",

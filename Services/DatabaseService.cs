@@ -6,7 +6,13 @@ namespace SchoolIdManagementSystem.Services;
 
 public static class DatabaseService
 {
+    private static string? _databaseDirectoryOverride;
+
+    public const int LatestSchemaVersion = 3;
+
     public static string DatabaseDirectory =>
+        _databaseDirectoryOverride ??
+        Environment.GetEnvironmentVariable("SCHOOL_ID_SYSTEM_DATA_DIR") ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SchoolIDManagement");
 
     public static string DatabasePath => Path.Combine(DatabaseDirectory, "school_id_system.db");
@@ -17,6 +23,18 @@ public static class DatabaseService
         ForeignKeys = true
     }.ToString();
 
+    public static void UseDatabaseDirectoryForTests(string databaseDirectory)
+    {
+        _databaseDirectoryOverride = databaseDirectory;
+        SqliteConnection.ClearAllPools();
+    }
+
+    public static void ClearDatabaseDirectoryOverride()
+    {
+        _databaseDirectoryOverride = null;
+        SqliteConnection.ClearAllPools();
+    }
+
     public static void InitializeDatabase()
     {
         var isNewDatabase = !File.Exists(DatabasePath);
@@ -25,9 +43,18 @@ public static class DatabaseService
         using var connection = CreateConnection();
         connection.Open();
 
-        using var transaction = connection.BeginTransaction();
-        CreateTables(connection, transaction);
-        transaction.Commit();
+        try
+        {
+            using var transaction = connection.BeginTransaction();
+            CreateTables(connection, transaction);
+            RunMigrations(connection, transaction);
+            transaction.Commit();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLogService.Error(nameof(DatabaseService), nameof(InitializeDatabase), "Database initialization or migration failed.", null, ex);
+            throw new InvalidOperationException("The local database could not be prepared. Your previous data was left in place. Please contact support or restore from a verified backup.", ex);
+        }
 
         SeedDefaults(isNewDatabase);
     }
@@ -219,6 +246,29 @@ public static class DatabaseService
             """);
 
         ExecuteSchemaCommand(connection, transaction, """
+            CREATE TABLE IF NOT EXISTS SchemaMigrations (
+                Version INTEGER PRIMARY KEY,
+                Name TEXT NOT NULL,
+                AppliedAtUtc TEXT NOT NULL
+            );
+            """);
+
+        ExecuteSchemaCommand(connection, transaction, """
+            CREATE TABLE IF NOT EXISTS AuditLogs (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                TimestampUtc TEXT NOT NULL,
+                EventType TEXT NOT NULL,
+                Category TEXT NOT NULL,
+                Result TEXT NOT NULL,
+                EntityType TEXT,
+                EntityId TEXT,
+                Actor TEXT NOT NULL,
+                Summary TEXT NOT NULL,
+                CorrelationId TEXT NOT NULL
+            );
+            """);
+
+        ExecuteSchemaCommand(connection, transaction, """
             CREATE TABLE IF NOT EXISTS Facilitators (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 Name TEXT,
@@ -285,7 +335,11 @@ public static class DatabaseService
             "CREATE INDEX IF NOT EXISTS IX_Students_Y2Section ON Students(Y2Section);",
             "CREATE INDEX IF NOT EXISTS IX_Students_PhotoStatus ON Students(PhotoStatus);",
             "CREATE INDEX IF NOT EXISTS IX_Templates_IsDefault ON Templates(IsDefault);",
-            "CREATE INDEX IF NOT EXISTS IX_Templates_IsActive ON Templates(IsActive);"
+            "CREATE INDEX IF NOT EXISTS IX_Templates_IsActive ON Templates(IsActive);",
+            "CREATE INDEX IF NOT EXISTS IX_AuditLogs_TimestampUtc ON AuditLogs(TimestampUtc);",
+            "CREATE INDEX IF NOT EXISTS IX_AuditLogs_EventType ON AuditLogs(EventType);",
+            "CREATE INDEX IF NOT EXISTS IX_AuditLogs_Result ON AuditLogs(Result);",
+            "CREATE INDEX IF NOT EXISTS IX_SchemaMigrations_Version ON SchemaMigrations(Version);"
         };
 
         foreach (var sql in indexes)
@@ -296,9 +350,8 @@ public static class DatabaseService
 
     private static void SeedDefaults(bool isNewDatabase)
     {
-        SeedSetting("SystemPasscode", "admin123");
-        UpgradeOldDefaultPasscode();
         SeedSetting("DefaultSchoolYear", "2025-2026");
+        SeedSetting("InactivityTimeoutMinutes", PasscodeService.DefaultInactivityTimeoutMinutes.ToString());
 
         if (isNewDatabase || Convert.ToInt32(ExecuteScalar("SELECT COUNT(*) FROM Facilitators;")) == 0)
         {
@@ -329,12 +382,103 @@ public static class DatabaseService
             Parameter("@SettingValue", value));
     }
 
-    private static void UpgradeOldDefaultPasscode()
+    public static int GetAppliedSchemaVersion()
     {
-        var currentPasscode = SettingsService.GetSetting("SystemPasscode");
-        if (currentPasscode == "1234")
+        var value = ExecuteScalar("SELECT COALESCE(MAX(Version), 0) FROM SchemaMigrations;");
+        return Convert.ToInt32(value);
+    }
+
+    public static bool IntegrityCheck(string? databasePath = null)
+    {
+        var connectionString = new SqliteConnectionStringBuilder
         {
-            SettingsService.SetSetting("SystemPasscode", "admin123");
+            DataSource = databasePath ?? DatabasePath,
+            ForeignKeys = true
+        }.ToString();
+
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA integrity_check;";
+        return string.Equals(Convert.ToString(command.ExecuteScalar()), "ok", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool RequiredTablesExist(string? databasePath = null)
+    {
+        var requiredTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Students",
+            "Settings",
+            "Templates",
+            "ImportLogs",
+            "PhotoLogs",
+            "PrintLogs",
+            "Facilitators",
+            "SchemaMigrations",
+            "AuditLogs"
+        };
+
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath ?? DatabasePath,
+            ForeignKeys = true
+        }.ToString();
+
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            requiredTables.Remove(reader.GetString(0));
         }
+
+        return requiredTables.Count == 0;
+    }
+
+    private static void RunMigrations(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        ApplyMigration(connection, transaction, 1, "Baseline schema tracking", static (conn, tx) =>
+        {
+            // Existing CREATE TABLE/EnsureColumn startup logic prepares the baseline schema.
+        });
+
+        ApplyMigration(connection, transaction, 2, "Secure passcode settings", static (conn, tx) =>
+        {
+            ExecuteSchemaCommand(conn, tx, "INSERT OR IGNORE INTO Settings (SettingKey, SettingValue) VALUES ('InactivityTimeoutMinutes', '15');");
+            ExecuteSchemaCommand(conn, tx, "DELETE FROM Settings WHERE SettingKey = 'SystemPasscode' AND SettingValue IN ('admin123', '1234');");
+        });
+
+        ApplyMigration(connection, transaction, 3, "Audit log indexes", static (conn, tx) =>
+        {
+            ExecuteSchemaCommand(conn, tx, "CREATE INDEX IF NOT EXISTS IX_AuditLogs_Category ON AuditLogs(Category);");
+            ExecuteSchemaCommand(conn, tx, "CREATE INDEX IF NOT EXISTS IX_AuditLogs_CorrelationId ON AuditLogs(CorrelationId);");
+        });
+    }
+
+    private static void ApplyMigration(SqliteConnection connection, SqliteTransaction transaction, int version, string name, Action<SqliteConnection, SqliteTransaction> apply)
+    {
+        using var checkCommand = connection.CreateCommand();
+        checkCommand.Transaction = transaction;
+        checkCommand.CommandText = "SELECT COUNT(*) FROM SchemaMigrations WHERE Version = @Version;";
+        checkCommand.Parameters.Add(Parameter("@Version", version));
+        if (Convert.ToInt32(checkCommand.ExecuteScalar()) > 0)
+        {
+            return;
+        }
+
+        apply(connection, transaction);
+
+        using var insertCommand = connection.CreateCommand();
+        insertCommand.Transaction = transaction;
+        insertCommand.CommandText = """
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAtUtc)
+            VALUES (@Version, @Name, @AppliedAtUtc);
+            """;
+        insertCommand.Parameters.Add(Parameter("@Version", version));
+        insertCommand.Parameters.Add(Parameter("@Name", name));
+        insertCommand.Parameters.Add(Parameter("@AppliedAtUtc", DateTime.UtcNow.ToString("O")));
+        insertCommand.ExecuteNonQuery();
     }
 }
