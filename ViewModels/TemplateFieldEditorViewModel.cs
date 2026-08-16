@@ -353,6 +353,8 @@ public sealed class TemplateFieldEditorViewModel : ViewModelBase
                 throw new InvalidOperationException("The saved layout could not be verified. Please try saving again.");
             }
 
+            TemplateRendererService.InvalidateTemplateAssets(imageDestination, layoutDestination);
+
             if (_loadedTemplate is not null && _loadedTemplate.Id > 0)
             {
                 TemplateService.UpdateTemplateSideById(

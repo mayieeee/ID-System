@@ -14,6 +14,14 @@ public static class TemplateRendererService
 {
     private const int DefaultWidth = 850;
     private const int DefaultHeight = 550;
+    internal const int LayoutCacheLimit = 12;
+    internal const int BackgroundCacheLimit = 12;
+    private static readonly BoundedFileCache<TemplateLayout> LayoutCache = new(LayoutCacheLimit);
+    private static readonly BoundedFileCache<BitmapSource> BackgroundCache = new(BackgroundCacheLimit);
+    private static long _layoutFileReads;
+    private static long _layoutDeserializations;
+    private static long _backgroundFileReads;
+    private static long _backgroundDecodes;
     private static readonly JsonSerializerOptions LayoutJsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -33,6 +41,51 @@ public static class TemplateRendererService
             BackImage = back,
             WarningMessage = string.Join(" ", warnings.Distinct())
         };
+    }
+
+    public static RenderedTemplateResult RenderTemplateSide(IdTemplate template, Student student, string side)
+    {
+        var warnings = new List<string>();
+        BitmapSource? front = null;
+        BitmapSource? back = null;
+
+        if (string.Equals(side, "Front", StringComparison.OrdinalIgnoreCase))
+        {
+            front = RenderSide(template.FrontImagePath, template.FrontLayoutJsonPath, student, warnings, $"{template.Id}:{template.TemplateName}:Front");
+        }
+        else if (string.Equals(side, "Back", StringComparison.OrdinalIgnoreCase))
+        {
+            back = RenderSide(template.BackImagePath, template.BackLayoutJsonPath, student, warnings, $"{template.Id}:{template.TemplateName}:Back");
+        }
+        else
+        {
+            throw new ArgumentOutOfRangeException(nameof(side), side, "Template side must be Front or Back.");
+        }
+
+        return new RenderedTemplateResult
+        {
+            FrontImage = front,
+            BackImage = back,
+            WarningMessage = string.Join(" ", warnings.Distinct())
+        };
+    }
+
+    public static bool IsTemplateSidePortrait(IdTemplate template, string side)
+    {
+        var backgroundPath = string.Equals(side, "Back", StringComparison.OrdinalIgnoreCase)
+            ? template.BackImagePath
+            : template.FrontImagePath;
+        var layoutPath = string.Equals(side, "Back", StringComparison.OrdinalIgnoreCase)
+            ? template.BackLayoutJsonPath
+            : template.FrontLayoutJsonPath;
+        var resolvedPath = ResolvePath(backgroundPath, layoutPath);
+        if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
+        {
+            return false;
+        }
+
+        var background = LoadBackgroundBitmap(resolvedPath);
+        return background is not null && background.PixelHeight > background.PixelWidth;
     }
 
     public static TemplateValidationResult ValidateTemplate(IdTemplate template)
@@ -75,7 +128,7 @@ public static class TemplateRendererService
             warnings?.Add(warning);
         }
 
-        var background = LoadBitmap(resolvedBackgroundPath);
+        var background = LoadBackgroundBitmap(resolvedBackgroundPath);
         var width = background?.PixelWidth ?? DefaultWidth;
         var height = background?.PixelHeight ?? DefaultHeight;
 
@@ -135,14 +188,14 @@ public static class TemplateRendererService
 
         try
         {
-            var json = File.ReadAllText(resolvedLayoutPath);
-            var layout = JsonSerializer.Deserialize<TemplateLayout>(json, LayoutJsonOptions);
-            if (layout is null)
+            return LayoutCache.GetOrLoad(resolvedLayoutPath, path =>
             {
-                result.AddError($"{sideName}: layout JSON is empty or invalid.");
-            }
-
-            return layout;
+                Interlocked.Increment(ref _layoutFileReads);
+                var json = File.ReadAllText(path);
+                Interlocked.Increment(ref _layoutDeserializations);
+                return JsonSerializer.Deserialize<TemplateLayout>(json, LayoutJsonOptions)
+                       ?? throw new JsonException("Layout JSON is empty or invalid.");
+            });
         }
         catch (JsonException ex)
         {
@@ -251,7 +304,7 @@ public static class TemplateRendererService
             }
         }
 
-        var bitmap = LoadBitmap(ResolvePath(imagePath, layoutPath));
+        var bitmap = LoadDynamicBitmap(ResolvePath(imagePath, layoutPath));
         var rect = new Rect(field.X, field.Y, field.Width, field.Height);
         if (bitmap is not null)
         {
@@ -443,7 +496,29 @@ public static class TemplateRendererService
         context.DrawImage(bitmap, new Rect(x, y, width, height));
     }
 
-    private static BitmapImage? LoadBitmap(string? path)
+    private static BitmapSource? LoadBackgroundBitmap(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return null;
+        }
+
+        return BackgroundCache.GetOrLoad(path, static canonicalPath =>
+        {
+            Interlocked.Increment(ref _backgroundFileReads);
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            using var stream = File.Open(canonicalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+            Interlocked.Increment(ref _backgroundDecodes);
+            return image;
+        });
+    }
+
+    private static BitmapImage? LoadDynamicBitmap(string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
@@ -458,6 +533,58 @@ public static class TemplateRendererService
         image.EndInit();
         image.Freeze();
         return image;
+    }
+
+    public static void InvalidateTemplateAssets(params string?[] paths)
+    {
+        foreach (var path in paths.Where(path => !string.IsNullOrWhiteSpace(path)))
+        {
+            foreach (var candidate in ResolveInvalidationCandidates(path!))
+            {
+                LayoutCache.Invalidate(candidate);
+                BackgroundCache.Invalidate(candidate);
+            }
+        }
+    }
+
+    internal static TemplateRendererCacheMetrics GetCacheMetricsForTests()
+    {
+        return new TemplateRendererCacheMetrics(
+            Interlocked.Read(ref _layoutFileReads),
+            Interlocked.Read(ref _layoutDeserializations),
+            Interlocked.Read(ref _backgroundFileReads),
+            Interlocked.Read(ref _backgroundDecodes),
+            LayoutCache.Count,
+            BackgroundCache.Count);
+    }
+
+    internal static void ResetCachesForTests()
+    {
+        LayoutCache.Clear();
+        BackgroundCache.Clear();
+        Interlocked.Exchange(ref _layoutFileReads, 0);
+        Interlocked.Exchange(ref _layoutDeserializations, 0);
+        Interlocked.Exchange(ref _backgroundFileReads, 0);
+        Interlocked.Exchange(ref _backgroundDecodes, 0);
+    }
+
+    internal static void ClearCacheEntriesForTests()
+    {
+        LayoutCache.Clear();
+        BackgroundCache.Clear();
+    }
+
+    private static IEnumerable<string> ResolveInvalidationCandidates(string path)
+    {
+        if (Path.IsPathRooted(path))
+        {
+            yield return Path.GetFullPath(path);
+            yield break;
+        }
+
+        yield return Path.GetFullPath(Path.Combine(DatabaseService.DatabaseDirectory, path));
+        yield return Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, path));
+        yield return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
     }
 
     private static string? ResolvePath(string? path, string referencePath)
@@ -533,3 +660,11 @@ public static class TemplateRendererService
         return bitmap;
     }
 }
+
+internal sealed record TemplateRendererCacheMetrics(
+    long LayoutFileReads,
+    long LayoutDeserializations,
+    long BackgroundFileReads,
+    long BackgroundDecodes,
+    int LayoutEntries,
+    int BackgroundEntries);

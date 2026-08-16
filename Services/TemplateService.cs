@@ -93,6 +93,7 @@ public static class TemplateService
 
         WriteBlankLayout(frontLayoutPath, $"{templateName.Trim()} Front", "Front", orientation, idWidthCm, idHeightCm, relativeFrontImage);
         WriteBlankLayout(backLayoutPath, $"{templateName.Trim()} Back", "Back", orientation, idWidthCm, idHeightCm, relativeBackImage);
+        TemplateRendererService.InvalidateTemplateAssets(frontImagePath, backImagePath, frontLayoutPath, backLayoutPath);
 
         var existing = GetAllTemplates()
             .FirstOrDefault(template => string.Equals(template.TemplateName, templateName.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -287,6 +288,7 @@ public static class TemplateService
         var cleanFileName = SanitizeFileName(Path.GetFileNameWithoutExtension(preferredFileName)) + extension.ToLowerInvariant();
         var destinationPath = Path.Combine(destinationDirectory, cleanFileName);
         File.Copy(sourcePath, destinationPath, overwrite: true);
+        TemplateRendererService.InvalidateTemplateAssets(destinationPath);
         return destinationPath;
     }
 
@@ -294,8 +296,8 @@ public static class TemplateService
     {
         AppStorageService.EnsureStorageFolders();
 
-        SyncProjectTemplateAsset(Path.Combine("Templates", "proposed_front.png"), AppStorageService.TemplateDirectory, "proposed_front.png", overwrite: true);
-        SyncProjectTemplateAsset(Path.Combine("Templates", "proposed_back.png"), AppStorageService.TemplateDirectory, "proposed_back.png", overwrite: true);
+        SyncProjectTemplateAsset(Path.Combine("Templates", "proposed_front.png"), AppStorageService.TemplateDirectory, "proposed_front.png", overwrite: false);
+        SyncProjectTemplateAsset(Path.Combine("Templates", "proposed_back.png"), AppStorageService.TemplateDirectory, "proposed_back.png", overwrite: false);
         SyncProjectTemplateAsset(Path.Combine("TemplateLayouts", "proposed_front_layout.json"), AppStorageService.TemplateLayoutDirectory, "proposed_front_layout.json", overwrite: false);
         SyncProjectTemplateAsset(Path.Combine("TemplateLayouts", "proposed_back_layout.json"), AppStorageService.TemplateLayoutDirectory, "proposed_back_layout.json", overwrite: false);
 

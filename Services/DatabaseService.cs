@@ -1,6 +1,7 @@
 using System.Data;
 using System.IO;
 using Microsoft.Data.Sqlite;
+using SchoolIdManagementSystem.Helpers;
 
 namespace SchoolIdManagementSystem.Services;
 
@@ -8,7 +9,7 @@ public static class DatabaseService
 {
     private static string? _databaseDirectoryOverride;
 
-    public const int LatestSchemaVersion = 3;
+    public const int LatestSchemaVersion = 4;
 
     public static string DatabaseDirectory =>
         _databaseDirectoryOverride ??
@@ -61,7 +62,15 @@ public static class DatabaseService
 
     public static SqliteConnection CreateConnection()
     {
-        return new SqliteConnection(ConnectionString);
+        var connection = new SqliteConnection(ConnectionString);
+        connection.CreateFunction<string?, string>("student_name_sort_key", StudentNameSorter.SortKey);
+        connection.CreateCollation(
+            "ORDINAL_NOCASE",
+            (left, right) => StringComparer.OrdinalIgnoreCase.Compare(left, right));
+        connection.CreateCollation(
+            "DOTNET_CURRENT",
+            (left, right) => StringComparer.CurrentCulture.Compare(left, right));
+        return connection;
     }
 
     public static string GetDatabaseStatusMessage()
@@ -334,6 +343,7 @@ public static class DatabaseService
             "CREATE INDEX IF NOT EXISTS IX_Students_Year2 ON Students(Year2);",
             "CREATE INDEX IF NOT EXISTS IX_Students_Y2Section ON Students(Y2Section);",
             "CREATE INDEX IF NOT EXISTS IX_Students_PhotoStatus ON Students(PhotoStatus);",
+            "CREATE INDEX IF NOT EXISTS IX_PhotoLogs_StudentLrn_Id ON PhotoLogs(StudentLrn, Id DESC);",
             "CREATE INDEX IF NOT EXISTS IX_Templates_IsDefault ON Templates(IsDefault);",
             "CREATE INDEX IF NOT EXISTS IX_Templates_IsActive ON Templates(IsActive);",
             "CREATE INDEX IF NOT EXISTS IX_AuditLogs_TimestampUtc ON AuditLogs(TimestampUtc);",
@@ -454,6 +464,11 @@ public static class DatabaseService
         {
             ExecuteSchemaCommand(conn, tx, "CREATE INDEX IF NOT EXISTS IX_AuditLogs_Category ON AuditLogs(Category);");
             ExecuteSchemaCommand(conn, tx, "CREATE INDEX IF NOT EXISTS IX_AuditLogs_CorrelationId ON AuditLogs(CorrelationId);");
+        });
+
+        ApplyMigration(connection, transaction, 4, "Latest photo log lookup index", static (conn, tx) =>
+        {
+            ExecuteSchemaCommand(conn, tx, "CREATE INDEX IF NOT EXISTS IX_PhotoLogs_StudentLrn_Id ON PhotoLogs(StudentLrn, Id DESC);");
         });
     }
 

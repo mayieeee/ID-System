@@ -13,6 +13,7 @@ namespace SchoolIdManagementSystem.ViewModels;
 public sealed class StudentRecordsExplorerViewModel : ViewModelBase
 {
     private const string RecentSectionsSettingKey = "RecentSections";
+    internal const int BoardPageSize = 60;
     private readonly Action<string>? _navigateTo;
     private readonly List<Student> _sectionStudents = [];
     private SectionFolder? _selectedSection;
@@ -23,6 +24,9 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
     private string _statusMessage = "Open a school year folder to view sections.";
     private bool _isBoardView;
     private int _photoRefreshToken;
+    private int _currentBoardPage = 1;
+    private readonly RelayCommand _previousBoardPageCommand;
+    private readonly RelayCommand _nextBoardPageCommand;
 
     public StudentRecordsExplorerViewModel(Action<string>? navigateTo = null)
     {
@@ -31,6 +35,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         RecentSectionFolders = new ObservableCollection<SectionFolder>();
         SectionFolders = new ObservableCollection<SectionFolder>();
         Students = new ObservableCollection<Student>();
+        BoardStudents = new ObservableCollection<Student>();
 
         OpenSchoolYearCommand = new RelayCommand(parameter => OpenSchoolYear(parameter as SchoolYearFolder));
         OpenSectionCommand = new RelayCommand(parameter => OpenSection(parameter as SectionFolder));
@@ -39,6 +44,10 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         BackSectionsCommand = new RelayCommand(_ => ShowSections());
         ShowListViewCommand = new RelayCommand(_ => SetViewMode(boardView: false));
         ShowBoardViewCommand = new RelayCommand(_ => SetViewMode(boardView: true));
+        _previousBoardPageCommand = new RelayCommand(_ => ChangeBoardPage(-1), _ => CurrentBoardPage > 1);
+        _nextBoardPageCommand = new RelayCommand(_ => ChangeBoardPage(1), _ => CurrentBoardPage < BoardPageCount);
+        PreviousBoardPageCommand = _previousBoardPageCommand;
+        NextBoardPageCommand = _nextBoardPageCommand;
         SaveStudentCommand = new RelayCommand(_ => SaveStudent());
         CancelEditCommand = new RelayCommand(_ => CloseDetails());
         ArchiveStudentCommand = new RelayCommand(_ => ArchiveStudent());
@@ -59,6 +68,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
     public ObservableCollection<SectionFolder> RecentSectionFolders { get; }
     public ObservableCollection<SectionFolder> SectionFolders { get; }
     public ObservableCollection<Student> Students { get; }
+    public ObservableCollection<Student> BoardStudents { get; }
 
     public ICommand OpenSchoolYearCommand { get; }
     public ICommand OpenSectionCommand { get; }
@@ -67,6 +77,8 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
     public ICommand BackSectionsCommand { get; }
     public ICommand ShowListViewCommand { get; }
     public ICommand ShowBoardViewCommand { get; }
+    public ICommand PreviousBoardPageCommand { get; }
+    public ICommand NextBoardPageCommand { get; }
     public ICommand SaveStudentCommand { get; }
     public ICommand CancelEditCommand { get; }
     public ICommand ArchiveStudentCommand { get; }
@@ -126,6 +138,23 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
     public bool IsStudents => _currentPage == "Students";
     public bool IsListView => IsStudents && !_isBoardView;
     public bool IsBoardView => IsStudents && _isBoardView;
+    public int CurrentBoardPage => _currentBoardPage;
+    public int BoardPageCount => Math.Max(1, (int)Math.Ceiling((double)Students.Count / BoardPageSize));
+    public string BoardPageText => $"Page {CurrentBoardPage} of {BoardPageCount}";
+    public string BoardShowingText
+    {
+        get
+        {
+            if (Students.Count == 0)
+            {
+                return "Showing 0 students";
+            }
+
+            var first = ((_currentBoardPage - 1) * BoardPageSize) + 1;
+            var last = Math.Min(_currentBoardPage * BoardPageSize, Students.Count);
+            return $"Showing {first}–{last} of {Students.Count} students";
+        }
+    }
     public bool HasSelectedStudent => SelectedStudent is not null;
     public bool SelectedStudentHasPhoto => !string.IsNullOrWhiteSpace(SelectedStudent?.PhotoOriginalPath) ||
                                            !string.IsNullOrWhiteSpace(SelectedStudent?.PhotoProcessedPath) ||
@@ -160,27 +189,17 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
             return;
         }
 
-        var allSections = SchoolYearFolders
-            .SelectMany(folder => StudentService.GetSectionFolders(folder.SchoolYear))
+        var requestedSections = stored
+            .Split("||", StringSplitOptions.RemoveEmptyEntries)
+            .Select(SectionFolder.FromStorageKey)
+            .Where(folder => folder is not null)
+            .Cast<SectionFolder>()
+            .Take(5)
             .ToList();
 
-        foreach (var key in stored.Split("||", StringSplitOptions.RemoveEmptyEntries))
+        foreach (var current in StudentService.GetRecentSectionFolders(requestedSections))
         {
-            var recent = SectionFolder.FromStorageKey(key);
-            if (recent is null)
-            {
-                continue;
-            }
-
-            var current = allSections.FirstOrDefault(section =>
-                string.Equals(section.SchoolYear, recent.SchoolYear, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(section.YearLevel, recent.YearLevel, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(section.SectionName, recent.SectionName, StringComparison.OrdinalIgnoreCase));
-
-            if (current is not null)
-            {
-                RecentSectionFolders.Add(current);
-            }
+            RecentSectionFolders.Add(current);
         }
     }
 
@@ -258,6 +277,40 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         {
             Students.Add(student);
         }
+
+        _currentBoardPage = 1;
+        ApplyBoardPage();
+    }
+
+    private void ChangeBoardPage(int offset)
+    {
+        var nextPage = Math.Clamp(_currentBoardPage + offset, 1, BoardPageCount);
+        if (nextPage == _currentBoardPage)
+        {
+            return;
+        }
+
+        _currentBoardPage = nextPage;
+        ApplyBoardPage();
+    }
+
+    private void ApplyBoardPage()
+    {
+        _currentBoardPage = Math.Clamp(_currentBoardPage, 1, BoardPageCount);
+        BoardStudents.Clear();
+        foreach (var student in Students
+                     .Skip((_currentBoardPage - 1) * BoardPageSize)
+                     .Take(BoardPageSize))
+        {
+            BoardStudents.Add(student);
+        }
+
+        OnPropertyChanged(nameof(CurrentBoardPage));
+        OnPropertyChanged(nameof(BoardPageCount));
+        OnPropertyChanged(nameof(BoardPageText));
+        OnPropertyChanged(nameof(BoardShowingText));
+        _previousBoardPageCommand.RaiseCanExecuteChanged();
+        _nextBoardPageCommand.RaiseCanExecuteChanged();
     }
 
     private void OpenStudent(Student? student)
@@ -583,6 +636,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         CurrentSchoolYear = string.Empty;
         SectionFolders.Clear();
         Students.Clear();
+        BoardStudents.Clear();
         _sectionStudents.Clear();
         _selectedSection = null;
         CloseDetails();
@@ -607,6 +661,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         }
 
         Students.Clear();
+        BoardStudents.Clear();
         _sectionStudents.Clear();
         CloseDetails();
         StatusMessage = SectionFolders.Count == 0

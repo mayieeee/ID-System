@@ -35,14 +35,43 @@ public sealed class PhotoManagementViewModel : ViewModelBase
     private ImageSource? _cameraPreviewSource;
     private string? _capturedWebcamPhotoPath;
     private bool _isCameraRunning;
+    private bool _isBatchProcessing;
+    private int _batchExecutionGate;
+    private CancellationTokenSource? _activeBatchCancellation;
+    private readonly Func<string, CancellationToken, IProgress<PhotoBatchProgress>?, Task<PhotoBatchResult>> _batchProcessor;
+    private readonly RelayCommand _selectFolderCommand;
+    private readonly AsyncRelayCommand _startAutoMatchCropCommand;
+    private readonly RelayCommand _cancelBatchCommand;
+    private readonly RelayCommand _editCropCommand;
+    private readonly RelayCommand _replacePhotoCommand;
+    private readonly RelayCommand _proceedToCropCommand;
+    private readonly RelayCommand _openSelectedCropEditorCommand;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<int>>> _webcamDetector;
+    private readonly AsyncRelayCommand _refreshWebcamDevicesCommand;
+    private readonly RelayCommand _initializeCameraCommand;
+    private CancellationTokenSource? _webcamDetectionCancellation;
+    private int _webcamDetectionGate;
+    private bool _isDetectingWebcams;
+    private bool _webcamDetectionAttempted;
     private PhotoMatchSummary _matchSummary = new();
     private SmartCropSummary _cropSummary = new();
     private readonly WebcamCaptureService _webcamService = new();
     private readonly DispatcherTimer _cameraTimer;
 
     public PhotoManagementViewModel(Action<string>? navigateTo = null)
+        : this(navigateTo, PhotoBatchService.ProcessFolderAsync, loadInitialData: true, token => WebcamCaptureService.DetectDeviceIndexesAsync(token))
+    {
+    }
+
+    internal PhotoManagementViewModel(
+        Action<string>? navigateTo,
+        Func<string, CancellationToken, IProgress<PhotoBatchProgress>?, Task<PhotoBatchResult>> batchProcessor,
+        bool loadInitialData,
+        Func<CancellationToken, Task<IReadOnlyList<int>>>? webcamDetector = null)
     {
         _navigateTo = navigateTo;
+        _batchProcessor = batchProcessor;
+        _webcamDetector = webcamDetector ?? (token => WebcamCaptureService.DetectDeviceIndexesAsync(token));
         PhotoCards = new ObservableCollection<SmartCropResultRow>();
         FilteredPhotoCards = new ObservableCollection<SmartCropResultRow>();
         WebcamSchoolYears = new ObservableCollection<string>();
@@ -61,16 +90,32 @@ public sealed class PhotoManagementViewModel : ViewModelBase
             "Manual"
         };
 
-        SelectFolderCommand = new RelayCommand(_ => SelectFolder());
-        StartAutoMatchCropCommand = new RelayCommand(_ => StartAutoMatchAndCrop());
-        EditCropCommand = new RelayCommand(parameter => EditCrop(parameter as SmartCropResultRow));
-        ReplacePhotoCommand = new RelayCommand(ReplacePhoto);
-        RefreshWebcamDevicesCommand = new RelayCommand(_ => LoadWebcamDevices());
-        InitializeCameraCommand = new RelayCommand(_ => InitializeCamera());
+        _selectFolderCommand = new RelayCommand(_ => SelectFolder(), _ => !IsBatchProcessing);
+        _startAutoMatchCropCommand = new AsyncRelayCommand(
+            _ => StartAutoMatchAndCropAsync(),
+            _ => !IsBatchProcessing,
+            HandleBatchCommandException);
+        _cancelBatchCommand = new RelayCommand(_ => CancelActiveBatch(), _ => IsBatchProcessing);
+        SelectFolderCommand = _selectFolderCommand;
+        StartAutoMatchCropCommand = _startAutoMatchCropCommand;
+        CancelBatchCommand = _cancelBatchCommand;
+        _editCropCommand = new RelayCommand(parameter => EditCrop(parameter as SmartCropResultRow), _ => !IsBatchProcessing);
+        _replacePhotoCommand = new RelayCommand(ReplacePhoto, _ => !IsBatchProcessing);
+        EditCropCommand = _editCropCommand;
+        ReplacePhotoCommand = _replacePhotoCommand;
+        _refreshWebcamDevicesCommand = new AsyncRelayCommand(
+            _ => DetectWebcamDevicesAsync(forceRefresh: true),
+            _ => !IsDetectingWebcams,
+            HandleWebcamDetectionException);
+        _initializeCameraCommand = new RelayCommand(_ => InitializeCamera(), _ => !IsDetectingWebcams && SelectedWebcamDevice is not null);
+        RefreshWebcamDevicesCommand = _refreshWebcamDevicesCommand;
+        InitializeCameraCommand = _initializeCameraCommand;
         CapturePhotoCommand = new RelayCommand(_ => CaptureWebcamPhoto());
         RetakePhotoCommand = new RelayCommand(_ => RetakeWebcamPhoto());
-        ProceedToCropCommand = new RelayCommand(_ => ProceedWithWebcamPhoto());
-        OpenSelectedCropEditorCommand = new RelayCommand(_ => OpenSelectedCropEditor());
+        _proceedToCropCommand = new RelayCommand(_ => ProceedWithWebcamPhoto(), _ => !IsBatchProcessing);
+        _openSelectedCropEditorCommand = new RelayCommand(_ => OpenSelectedCropEditor(), _ => !IsBatchProcessing);
+        ProceedToCropCommand = _proceedToCropCommand;
+        OpenSelectedCropEditorCommand = _openSelectedCropEditorCommand;
         ClearWebcamStudentSelectionCommand = new RelayCommand(_ => ClearWebcamStudentSelection());
         OpenStudentRecordsCommand = new RelayCommand(_ => OpenStudentRecords());
 
@@ -80,10 +125,10 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         };
         _cameraTimer.Tick += (_, _) => UpdateCameraFrame();
 
-        LoadPhotoPreviewCards();
-        LoadWebcamStudents();
-        LoadWebcamSchoolYears();
-        LoadWebcamDevices();
+        if (loadInitialData)
+        {
+            LoadPhotoManagementData();
+        }
     }
 
     public ObservableCollection<SmartCropResultRow> PhotoCards { get; }
@@ -99,6 +144,7 @@ public sealed class PhotoManagementViewModel : ViewModelBase
 
     public ICommand SelectFolderCommand { get; }
     public ICommand StartAutoMatchCropCommand { get; }
+    public ICommand CancelBatchCommand { get; }
     public ICommand EditCropCommand { get; }
     public ICommand ReplacePhotoCommand { get; }
     public ICommand RefreshWebcamDevicesCommand { get; }
@@ -149,6 +195,10 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         {
             _selectedTabIndex = value;
             OnPropertyChanged();
+            if (value == 1 && !_webcamDetectionAttempted)
+            {
+                _ = DetectWebcamDevicesAsync(forceRefresh: false);
+            }
         }
     }
 
@@ -252,6 +302,7 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         {
             _selectedWebcamDevice = value;
             OnPropertyChanged();
+            _initializeCameraCommand.RaiseCanExecuteChanged();
         }
     }
 
@@ -291,6 +342,45 @@ public sealed class PhotoManagementViewModel : ViewModelBase
 
     public bool CanCaptureWebcamPhoto => HasSelectedWebcamStudent && IsCameraRunning;
 
+    public bool IsDetectingWebcams
+    {
+        get => _isDetectingWebcams;
+        private set
+        {
+            if (_isDetectingWebcams == value)
+            {
+                return;
+            }
+
+            _isDetectingWebcams = value;
+            OnPropertyChanged();
+            _refreshWebcamDevicesCommand.RaiseCanExecuteChanged();
+            _initializeCameraCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public bool IsBatchProcessing
+    {
+        get => _isBatchProcessing;
+        private set
+        {
+            if (_isBatchProcessing == value)
+            {
+                return;
+            }
+
+            _isBatchProcessing = value;
+            OnPropertyChanged();
+            _selectFolderCommand.RaiseCanExecuteChanged();
+            _startAutoMatchCropCommand.RaiseCanExecuteChanged();
+            _cancelBatchCommand.RaiseCanExecuteChanged();
+            _editCropCommand.RaiseCanExecuteChanged();
+            _replacePhotoCommand.RaiseCanExecuteChanged();
+            _proceedToCropCommand.RaiseCanExecuteChanged();
+            _openSelectedCropEditorCommand.RaiseCanExecuteChanged();
+        }
+    }
+
     private void SelectFolder()
     {
         var dialog = new OpenFolderDialog
@@ -309,48 +399,104 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         AutoMatchStateDescription = "Click Start Auto Match & Crop to process the selected folder.";
     }
 
-    private async void StartAutoMatchAndCrop()
+    internal async Task<PhotoBatchResult?> StartAutoMatchAndCropAsync()
     {
         if (string.IsNullOrWhiteSpace(SelectedFolder) || !Directory.Exists(SelectedFolder))
         {
             StatusMessage = "Please select a valid photo folder first.";
-            return;
+            return null;
         }
 
+        if (Interlocked.CompareExchange(ref _batchExecutionGate, 1, 0) != 0)
+        {
+            StatusMessage = "A photo batch is already running.";
+            return null;
+        }
+
+        _activeBatchCancellation = new CancellationTokenSource();
+        var cancellationToken = _activeBatchCancellation.Token;
+        IsBatchProcessing = true;
         StatusMessage = "Processing photos...";
         AutoMatchStateTitle = "Processing photos...";
         AutoMatchStateDescription = "The system is matching filenames to LRNs and cropping matched photos.";
 
         try
         {
-            var result = await Task.Run(() =>
+            var progress = new Progress<PhotoBatchProgress>(update =>
             {
-                var scanResult = PhotoMatchingService.ScanFolder(SelectedFolder);
-                var copySummary = PhotoMatchingService.ConfirmMatches(scanResult.Rows, replaceExistingPhotos: true);
-                var cropResult = SmartCropService.ProcessMatchedPhotos();
-                return (scanSummary: scanResult.Summary, copySummary, cropSummary: cropResult.Summary);
+                StatusMessage = update.ToDisplayText();
+                AutoMatchStateDescription = StatusMessage;
             });
+            var result = await _batchProcessor(SelectedFolder, cancellationToken, progress);
 
-            _matchSummary = result.scanSummary;
-            _matchSummary.CopiedPhotos = result.copySummary.CopiedPhotos;
-            _matchSummary.SkippedExisting = result.copySummary.SkippedExisting;
-            _matchSummary.Errors += result.copySummary.Errors;
-            _cropSummary = result.cropSummary;
+            _matchSummary = result.MatchSummary;
+            _cropSummary = result.CropSummary;
 
-            LoadPhotoPreviewCards();
+            LoadPhotoManagementData();
             SelectedTabIndex = 0;
-            StatusMessage = _matchSummary.MatchedPhotos == 0
+            StatusMessage = result.WasRejected
+                ? result.ToDisplaySummary()
+                : result.IsCanceled
+                ? $"Photo processing canceled. {result.ToDisplaySummary()}"
+                : _matchSummary.MatchedPhotos == 0
                 ? "No matched photos were found. Make sure each photo filename is the student's LRN, such as 123456789012.jpg."
-                : "Photos have been matched and cropped. You can review or edit them in Student Records.";
-            AutoMatchStateTitle = "Done";
+                : $"Photo batch finished. {result.ToDisplaySummary()} Review results in Student Records.";
+            AutoMatchStateTitle = result.WasRejected ? "Batch already running" : result.IsCanceled ? "Canceled" : result.Failed > 0 ? "Finished with errors" : "Done";
             AutoMatchStateDescription = StatusMessage;
+            return result;
         }
-        catch
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Photo processing canceled at a safe stopping point.";
+            AutoMatchStateTitle = "Canceled";
+            AutoMatchStateDescription = StatusMessage;
+            return new PhotoBatchResult { IsCanceled = true };
+        }
+        catch (Exception ex)
         {
             StatusMessage = "Something went wrong while matching and cropping photos. Please check the selected folder and image files.";
             AutoMatchStateTitle = "Processing could not finish.";
             AutoMatchStateDescription = StatusMessage;
+            DiagnosticLogService.Error(nameof(PhotoManagementViewModel), nameof(StartAutoMatchAndCropAsync), "Photo batch failed unexpectedly.", null, ex);
+            return new PhotoBatchResult
+            {
+                MatchSummary = new PhotoMatchSummary { Errors = 1 }
+            };
         }
+        finally
+        {
+            var completedCancellation = _activeBatchCancellation;
+            _activeBatchCancellation = null;
+            Interlocked.Exchange(ref _batchExecutionGate, 0);
+            IsBatchProcessing = false;
+            completedCancellation?.Dispose();
+        }
+    }
+
+    public void CancelActiveBatch()
+    {
+        if (!IsBatchProcessing)
+        {
+            return;
+        }
+
+        AutoMatchStateTitle = "Canceling...";
+        AutoMatchStateDescription = "The current student operation will finish safely, then processing will stop.";
+        StatusMessage = AutoMatchStateDescription;
+        _activeBatchCancellation?.Cancel();
+    }
+
+    internal void SetSelectedFolderForTests(string folderPath)
+    {
+        SelectedFolder = folderPath;
+    }
+
+    private void HandleBatchCommandException(Exception ex)
+    {
+        DiagnosticLogService.Error(nameof(PhotoManagementViewModel), nameof(StartAutoMatchAndCropAsync), "The async photo command failed.", null, ex);
+        StatusMessage = "Photo processing could not finish.";
+        AutoMatchStateTitle = "Processing could not finish.";
+        AutoMatchStateDescription = StatusMessage;
     }
 
     private void EditCrop(SmartCropResultRow? row)
@@ -448,17 +594,26 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         }
     }
 
-    private void LoadWebcamStudents()
+    private void LoadPhotoManagementData()
     {
+        var rows = PhotoManagementDataService.LoadRows();
+        PhotoCards.Clear();
         WebcamStudents.Clear();
-        foreach (var student in StudentService.GetAllStudents()
-                     .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
-                     .ThenBy(student => student.Fullname))
+        foreach (var row in rows
+                     .OrderBy(row => StudentNameSorter.SortKey(row.Fullname))
+                     .ThenBy(row => row.Fullname))
         {
-            WebcamStudents.Add(student);
+            var card = row.ToPhotoCard();
+            card.Status = NormalizeStatus(card.Status);
+            PhotoCards.Add(card);
+            WebcamStudents.Add(row.ToStudent());
         }
 
+        LoadWebcamSchoolYears();
         ApplyWebcamStudentFilter();
+        RecalculateCropSummary();
+        ApplyPhotoFilter();
+        PhotoRefreshToken++;
     }
 
     private void LoadWebcamSchoolYears()
@@ -579,26 +734,83 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         }
     }
 
-    private void LoadWebcamDevices()
+    internal async Task<IReadOnlyList<int>> DetectWebcamDevicesAsync(bool forceRefresh)
     {
-        WebcamDevices.Clear();
-        foreach (var index in WebcamCaptureService.DetectDeviceIndexes())
+        if (!forceRefresh && _webcamDetectionAttempted)
         {
-            WebcamDevices.Add(new WebcamDevice
-            {
-                Index = index,
-                Name = $"Camera {index + 1}"
-            });
+            return WebcamDevices.Select(device => device.Index).ToArray();
         }
 
-        SelectedWebcamDevice = WebcamDevices.FirstOrDefault();
-        StatusMessage = WebcamDevices.Count == 0
-            ? "No webcam was found. Check the camera connection and Windows camera permissions."
-            : $"{WebcamDevices.Count} camera device(s) found.";
+        if (Interlocked.CompareExchange(ref _webcamDetectionGate, 1, 0) != 0)
+        {
+            return WebcamDevices.Select(device => device.Index).ToArray();
+        }
+
+        _webcamDetectionAttempted = true;
+        _webcamDetectionCancellation?.Cancel();
+        _webcamDetectionCancellation?.Dispose();
+        _webcamDetectionCancellation = new CancellationTokenSource();
+        var cancellationToken = _webcamDetectionCancellation.Token;
+        IsDetectingWebcams = true;
+        StatusMessage = "Detecting cameras...";
+
+        try
+        {
+            var indexes = await _webcamDetector(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            WebcamDevices.Clear();
+            foreach (var index in indexes.Distinct().OrderBy(index => index))
+            {
+                WebcamDevices.Add(new WebcamDevice
+                {
+                    Index = index,
+                    Name = $"Camera {index + 1}"
+                });
+            }
+
+            SelectedWebcamDevice = WebcamDevices.FirstOrDefault();
+            StatusMessage = WebcamDevices.Count == 0
+                ? "No camera detected. You can refresh after connecting or releasing a camera."
+                : $"{WebcamDevices.Count:N0} camera device(s) found.";
+            return indexes;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Camera detection canceled.";
+            return [];
+        }
+        catch (Exception ex)
+        {
+            WebcamDevices.Clear();
+            SelectedWebcamDevice = null;
+            StatusMessage = "No camera detected. Check the camera connection and Windows camera permissions.";
+            DiagnosticLogService.Warning(nameof(PhotoManagementViewModel), nameof(DetectWebcamDevicesAsync), "Webcam detection could not complete.", null, ex);
+            return [];
+        }
+        finally
+        {
+            var completedCancellation = _webcamDetectionCancellation;
+            _webcamDetectionCancellation = null;
+            Interlocked.Exchange(ref _webcamDetectionGate, 0);
+            IsDetectingWebcams = false;
+            completedCancellation?.Dispose();
+        }
+    }
+
+    private void HandleWebcamDetectionException(Exception ex)
+    {
+        DiagnosticLogService.Warning(nameof(PhotoManagementViewModel), nameof(DetectWebcamDevicesAsync), "The async webcam detection command failed.", null, ex);
+        StatusMessage = "No camera detected.";
     }
 
     private void InitializeCamera()
     {
+        if (IsDetectingWebcams)
+        {
+            StatusMessage = "Wait for camera detection to finish.";
+            return;
+        }
+
         if (SelectedWebcamDevice is null)
         {
             StatusMessage = "No webcam device selected.";
@@ -749,22 +961,6 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         _selectedWebcamStudentSection = null;
         WebcamSearchText = string.Empty;
         StatusMessage = "Student selection cleared.";
-    }
-
-    private void LoadPhotoPreviewCards()
-    {
-        PhotoCards.Clear();
-
-        foreach (var student in StudentService.GetAllStudents()
-                     .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
-                     .ThenBy(student => student.Fullname))
-        {
-            PhotoCards.Add(CreatePhotoCard(student));
-        }
-
-        RecalculateCropSummary();
-        ApplyPhotoFilter();
-        PhotoRefreshToken++;
     }
 
     private void RefreshPhotoCard(string lrn, string message)
@@ -947,6 +1143,7 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         var image = new BitmapImage();
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
+        image.DecodePixelWidth = 960;
         image.StreamSource = new MemoryStream(bytes);
         image.EndInit();
         image.Freeze();
@@ -989,5 +1186,12 @@ public sealed class PhotoManagementViewModel : ViewModelBase
         _cameraTimer.Stop();
         _webcamService.Stop();
         IsCameraRunning = false;
+    }
+
+    public void OnViewUnloaded()
+    {
+        CancelActiveBatch();
+        _webcamDetectionCancellation?.Cancel();
+        StopCamera();
     }
 }

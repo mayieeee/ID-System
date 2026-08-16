@@ -151,6 +151,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
@@ -232,7 +233,7 @@
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
                               Visibility="{Binding IsBoardView, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <ItemsControl ItemsSource="{Binding Students}"
+                    <ItemsControl ItemsSource="{Binding BoardStudents}"
                                   Width="{Binding ActualWidth, ElementName=BoardScrollViewer}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -250,7 +251,9 @@
                                     <StackPanel HorizontalAlignment="Center">
                                         <controls:PhotoPreviewControl Width="120"
                                                                       Height="160"
-                                                                      ImagePath="{Binding DisplayPhotoPath}"
+                                                                      DecodePixelWidth="240"
+                                                                      ImagePath="{Binding PhotoPreviewPath}"
+                                                                      StudentLrn="{Binding Lrn}"
                                                                       RefreshKey="{Binding DataContext.PhotoRefreshToken, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                       PlaceholderText="No Photo" />
                                         <TextBlock Text="{Binding Fullname}"
@@ -276,6 +279,29 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
+
+                <DockPanel Grid.Row="3"
+                           Margin="0,12,0,0"
+                           Visibility="{Binding IsBoardView, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock Text="{Binding BoardShowingText}"
+                               VerticalAlignment="Center"
+                               Foreground="{StaticResource TextMutedBrush}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="‹ Previous"
+                                Style="{StaticResource SecondaryButton}"
+                                Command="{Binding PreviousBoardPageCommand}"
+                                Margin="0,0,10,0" />
+                        <TextBlock Text="{Binding BoardPageText}"
+                                   MinWidth="110"
+                                   TextAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   FontWeight="SemiBold" />
+                        <Button Content="Next ›"
+                                Style="{StaticResource SecondaryButton}"
+                                Command="{Binding NextBoardPageCommand}"
+                                Margin="10,0,0,0" />
+                    </StackPanel>
+                </DockPanel>
             </Grid>
 
             <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,16,0,0">
@@ -312,8 +338,10 @@
                     <StackPanel>
                         <controls:PhotoPreviewControl Width="200"
                                                       Height="267"
+                                                      DecodePixelWidth="400"
                                                       HorizontalAlignment="Center"
-                                                      ImagePath="{Binding SelectedStudent.DisplayPhotoPath}"
+                                                      ImagePath="{Binding SelectedStudent.PhotoPreviewPath}"
+                                                      StudentLrn="{Binding SelectedStudent.Lrn}"
                                                       RefreshKey="{Binding PhotoRefreshToken}"
                                                       PlaceholderText="No Photo"
                                                       Margin="0,0,0,16" />

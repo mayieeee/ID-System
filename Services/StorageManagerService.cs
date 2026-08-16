@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SchoolIdManagementSystem.Models;
 
@@ -154,34 +155,189 @@ public static class StorageManagerService
         });
     }
 
-    public static Task<int> PurgeSchoolYearAsync(string schoolYear)
+    public static Task<SchoolYearPurgeResult> PurgeSchoolYearAsync(string schoolYear)
     {
-        return Task.Run(() =>
-        {
-            var students = GetStudentsForSchoolYear(schoolYear);
-            var correlationId = AuditLogService.NewCorrelationId();
-            AuditLogService.Record("SchoolYearPurgeAttempted", "Storage", AuditLogService.ResultSuccess, $"School-year purge started for {schoolYear}.", entityType: "SchoolYear", entityId: schoolYear, correlationId: correlationId);
-            AppStorageService.EnsureStorageFolders();
+        return Task.Run(() => PurgeSchoolYear(schoolYear, new PurgeExecutionOptions()));
+    }
 
-            foreach (var student in students)
+    internal static SchoolYearPurgeResult PurgeSchoolYear(string schoolYear, PurgeExecutionOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(schoolYear))
+        {
+            return new SchoolYearPurgeResult
             {
-                MoveFileToDeleted(student.PhotoOriginalPath, student.Lrn, "original");
-                MoveFileToDeleted(student.PhotoProcessedPath, student.Lrn, "processed");
-                MoveFileToDeleted(student.PhotoPreviewPath, student.Lrn, "preview");
-                MoveFileToDeleted(student.SignaturePath, student.Lrn, "signature");
+                Message = "Select a school year before purging.",
+                Errors = 1
+            };
+        }
+
+        var normalizedSchoolYear = schoolYear.Trim();
+        var students = GetStudentsForSchoolYear(normalizedSchoolYear);
+        var correlationId = AuditLogService.NewCorrelationId();
+        AuditLogService.Record("SchoolYearPurgeAttempted", "Storage", AuditLogService.ResultSuccess, $"School-year purge requested for {normalizedSchoolYear}.", entityType: "SchoolYear", entityId: normalizedSchoolYear, correlationId: correlationId);
+
+        var safetyBackupFolder = Path.Combine(DatabaseService.DatabaseDirectory, "PurgeSafetyBackups");
+        var safetyBackup = options.CreateBackup(safetyBackupFolder);
+        if (!safetyBackup.Success || string.IsNullOrWhiteSpace(safetyBackup.FilePath))
+        {
+            AuditLogService.Record("SchoolYearPurgeFailed", "Storage", AuditLogService.ResultFailure, "Purge cancelled because the mandatory safety backup could not be created.", entityType: "SchoolYear", entityId: normalizedSchoolYear, correlationId: correlationId);
+            return new SchoolYearPurgeResult
+            {
+                Message = "Purge cancelled because the mandatory safety backup could not be created.",
+                Errors = 1
+            };
+        }
+
+        var backupValidation = options.ValidateBackup(safetyBackup.FilePath);
+        if (!backupValidation.Success)
+        {
+            AuditLogService.Record("SchoolYearPurgeFailed", "Storage", AuditLogService.ResultFailure, "Purge cancelled because the mandatory safety backup failed verification.", entityType: "SchoolYear", entityId: normalizedSchoolYear, correlationId: correlationId);
+            return new SchoolYearPurgeResult
+            {
+                Message = "Purge cancelled because the mandatory safety backup failed verification.",
+                SafetyBackupPath = safetyBackup.FilePath,
+                Errors = 1
+            };
+        }
+
+        AppStorageService.EnsureStorageFolders();
+        var operationId = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{correlationId}";
+        var recoveryDirectory = Path.Combine(DatabaseService.DatabaseDirectory, "PurgeRecovery");
+        Directory.CreateDirectory(recoveryDirectory);
+        var manifestPath = Path.Combine(recoveryDirectory, $"purge_{operationId}.json");
+        var deletedHoldingDirectory = Path.Combine(AppStorageService.PhotoDeletedDirectory, $"Purge_{SanitizeFileName(normalizedSchoolYear)}_{correlationId}");
+        var manifest = new PurgeRecoveryManifest
+        {
+            OperationId = operationId,
+            SchoolYear = normalizedSchoolYear,
+            CreatedAtUtc = DateTime.UtcNow.ToString("O"),
+            SafetyBackupPath = safetyBackup.FilePath,
+            StudentsAffected = students.Count
+        };
+
+        try
+        {
+            manifest.FileOperations = CreatePurgeFileOperations(students, deletedHoldingDirectory);
+            WritePurgeManifest(manifestPath, manifest);
+        }
+        catch (Exception ex)
+        {
+            manifest.Status = "PreparationFailed";
+            manifest.Errors.Add(ex.Message);
+            TryWritePurgeManifest(manifestPath, manifest);
+            return new SchoolYearPurgeResult
+            {
+                Message = "Purge cancelled while validating linked files. The database was not changed.",
+                SafetyBackupPath = safetyBackup.FilePath,
+                RecoveryManifestPath = File.Exists(manifestPath) ? manifestPath : null,
+                Errors = 1
+            };
+        }
+
+        var movedOperations = new List<PurgeFileOperation>();
+        var databaseCommitted = false;
+        try
+        {
+            Directory.CreateDirectory(deletedHoldingDirectory);
+            foreach (var operation in manifest.FileOperations.Where(operation => operation.Status == "Pending"))
+            {
+                options.FailureInjector?.Invoke(PurgeFailurePoint.BeforeFileMove);
+                Directory.CreateDirectory(Path.GetDirectoryName(operation.DestinationPath)!);
+                options.MoveFile(operation.SourcePath, operation.DestinationPath, false);
+                operation.Status = "Moved";
+                movedOperations.Add(operation);
+                WritePurgeManifest(manifestPath, manifest);
             }
 
-            DatabaseService.ExecuteNonQuery(
-                """
-                DELETE FROM Students
-                WHERE TRIM(COALESCE(SchoolYear, '')) = @SchoolYear;
-                """,
-                DatabaseService.Parameter("@SchoolYear", schoolYear.Trim()));
+            manifest.Status = "FilesPrepared";
+            WritePurgeManifest(manifestPath, manifest);
+            options.FailureInjector?.Invoke(PurgeFailurePoint.BeforeDatabaseTransaction);
 
-            DatabaseService.ExecuteNonQuery("VACUUM;");
-            AuditLogService.Record("SchoolYearPurgeCompleted", "Storage", AuditLogService.ResultSuccess, $"School-year purge completed. {students.Count:N0} student record(s) removed.", entityType: "SchoolYear", entityId: schoolYear, correlationId: correlationId);
-            return students.Count;
-        });
+            using (var connection = DatabaseService.CreateConnection())
+            {
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                DeleteRelatedPurgeRows(connection, transaction, normalizedSchoolYear);
+                options.FailureInjector?.Invoke(PurgeFailurePoint.AfterRelatedRowsDeleted);
+                var studentsRemoved = DeletePurgeStudents(connection, transaction, normalizedSchoolYear);
+                options.FailureInjector?.Invoke(PurgeFailurePoint.AfterStudentRowsDeleted);
+                transaction.Commit();
+                databaseCommitted = true;
+
+                manifest.DatabaseCommitted = true;
+                manifest.Status = "DatabaseCommitted";
+                TryWritePurgeManifest(manifestPath, manifest);
+
+                var vacuumSucceeded = true;
+                try
+                {
+                    options.FailureInjector?.Invoke(PurgeFailurePoint.BeforeVacuum);
+                    DatabaseService.ExecuteNonQuery("VACUUM;");
+                }
+                catch (Exception ex)
+                {
+                    vacuumSucceeded = false;
+                    manifest.Errors.Add($"Optional database maintenance failed: {ex.Message}");
+                    DiagnosticLogService.Warning(nameof(StorageManagerService), nameof(PurgeSchoolYear), "Purge committed, but optional VACUUM failed.", correlationId, ex);
+                }
+
+                manifest.Status = vacuumSucceeded ? "Completed" : "CompletedWithMaintenanceWarning";
+                TryWritePurgeManifest(manifestPath, manifest);
+                AuditLogService.Record("SchoolYearPurgeCompleted", "Storage", AuditLogService.ResultSuccess, $"School-year purge completed. {studentsRemoved:N0} student record(s) removed and {movedOperations.Count:N0} linked file(s) moved after a verified safety backup.", entityType: "SchoolYear", entityId: normalizedSchoolYear, correlationId: correlationId);
+
+                return new SchoolYearPurgeResult
+                {
+                    Success = true,
+                    Message = vacuumSucceeded
+                        ? "School-year purge completed successfully."
+                        : "School-year purge completed, but optional database maintenance could not run.",
+                    StudentsRemoved = studentsRemoved,
+                    FilesMoved = movedOperations.Count,
+                    FilesSkipped = manifest.FileOperations.Count(operation => operation.Status.StartsWith("Skipped", StringComparison.Ordinal)),
+                    Errors = vacuumSucceeded ? 0 : 1,
+                    SafetyBackupPath = safetyBackup.FilePath,
+                    RecoveryManifestPath = manifestPath,
+                    DatabaseCommitted = true,
+                    VacuumSucceeded = vacuumSucceeded
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            manifest.Errors.Add(ex.Message);
+            if (!databaseCommitted)
+            {
+                RollBackPurgeFileMoves(movedOperations, options, manifest);
+                manifest.Status = manifest.FileOperations.Any(operation => operation.Status == "RollbackFailed")
+                    ? "FailedRollbackIncomplete"
+                    : "FailedRolledBack";
+            }
+            else
+            {
+                manifest.Status = "CommittedWithReportingError";
+            }
+
+            TryWritePurgeManifest(manifestPath, manifest);
+            AuditLogService.Record("SchoolYearPurgeFailed", "Storage", AuditLogService.ResultFailure, databaseCommitted
+                ? "Purge database commit completed, but post-commit reporting failed. Recovery manifest and safety backup were retained."
+                : "Purge failed before database commit. Student records were unchanged and prepared file moves were rolled back when possible.", entityType: "SchoolYear", entityId: normalizedSchoolYear, correlationId: correlationId);
+
+            return new SchoolYearPurgeResult
+            {
+                Success = databaseCommitted,
+                Message = databaseCommitted
+                    ? "The purge committed, but final reporting encountered an error. Review the recovery manifest."
+                    : "Purge failed before database commit. Student records were not deleted.",
+                StudentsRemoved = databaseCommitted ? students.Count : 0,
+                FilesMoved = databaseCommitted ? movedOperations.Count : manifest.FileOperations.Count(operation => operation.Status == "RollbackFailed"),
+                FilesSkipped = manifest.FileOperations.Count(operation => operation.Status.StartsWith("Skipped", StringComparison.Ordinal)),
+                Errors = manifest.Errors.Count + manifest.FileOperations.Count(operation => operation.Status == "RollbackFailed"),
+                SafetyBackupPath = safetyBackup.FilePath,
+                RecoveryManifestPath = manifestPath,
+                DatabaseCommitted = databaseCommitted,
+                VacuumSucceeded = false
+            };
+        }
     }
 
     public static bool HasRecentBackup()
@@ -322,30 +478,139 @@ public static class StorageManagerService
         }
     }
 
-    private static void MoveFileToDeleted(string? path, string lrn, string kind)
+    private static List<PurgeFileOperation> CreatePurgeFileOperations(IReadOnlyList<Student> students, string destinationDirectory)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        var operations = new List<PurgeFileOperation>();
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sequence = 0;
+
+        foreach (var student in students)
+        {
+            AddPurgeFileOperation(operations, seenPaths, student.Lrn, "original", student.PhotoOriginalPath, destinationDirectory, ref sequence);
+            AddPurgeFileOperation(operations, seenPaths, student.Lrn, "processed", student.PhotoProcessedPath, destinationDirectory, ref sequence);
+            AddPurgeFileOperation(operations, seenPaths, student.Lrn, "preview", student.PhotoPreviewPath, destinationDirectory, ref sequence);
+            AddPurgeFileOperation(operations, seenPaths, student.Lrn, "signature", student.SignaturePath, destinationDirectory, ref sequence);
+        }
+
+        return operations;
+    }
+
+    private static void AddPurgeFileOperation(
+        ICollection<PurgeFileOperation> operations,
+        ISet<string> seenPaths,
+        string lrn,
+        string kind,
+        string? path,
+        string destinationDirectory,
+        ref int sequence)
+    {
+        if (string.IsNullOrWhiteSpace(path))
         {
             return;
         }
 
+        var sourcePath = PathSafetyService.ResolveManagedPath(path);
+        if (!seenPaths.Add(sourcePath))
+        {
+            operations.Add(new PurgeFileOperation
+            {
+                StudentLrn = lrn,
+                Kind = kind,
+                SourcePath = sourcePath,
+                Status = "SkippedDuplicate"
+            });
+            return;
+        }
+
+        if (!File.Exists(sourcePath))
+        {
+            operations.Add(new PurgeFileOperation
+            {
+                StudentLrn = lrn,
+                Kind = kind,
+                SourcePath = sourcePath,
+                Status = "SkippedMissing"
+            });
+            return;
+        }
+
+        sequence++;
+        var extension = Path.GetExtension(sourcePath);
+        if (string.IsNullOrWhiteSpace(extension))
+        {
+            extension = ".jpg";
+        }
+
+        operations.Add(new PurgeFileOperation
+        {
+            StudentLrn = lrn,
+            Kind = kind,
+            SourcePath = sourcePath,
+            DestinationPath = Path.Combine(destinationDirectory, $"{sequence:0000}_{SanitizeFileName(lrn)}_{kind}{extension}"),
+            Status = "Pending"
+        });
+    }
+
+    private static void DeleteRelatedPurgeRows(SqliteConnection connection, SqliteTransaction transaction, string schoolYear)
+    {
+        ExecutePurgeCommand(connection, transaction, "DELETE FROM PhotoLogs WHERE StudentLrn IN (SELECT Lrn FROM Students WHERE TRIM(COALESCE(SchoolYear, '')) = @SchoolYear);", schoolYear);
+        ExecutePurgeCommand(connection, transaction, "DELETE FROM PrintLogs WHERE StudentLrn IN (SELECT Lrn FROM Students WHERE TRIM(COALESCE(SchoolYear, '')) = @SchoolYear);", schoolYear);
+    }
+
+    private static int DeletePurgeStudents(SqliteConnection connection, SqliteTransaction transaction, string schoolYear)
+    {
+        return ExecutePurgeCommand(connection, transaction, "DELETE FROM Students WHERE TRIM(COALESCE(SchoolYear, '')) = @SchoolYear;", schoolYear);
+    }
+
+    private static int ExecutePurgeCommand(SqliteConnection connection, SqliteTransaction transaction, string sql, string schoolYear)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        command.Parameters.Add(DatabaseService.Parameter("@SchoolYear", schoolYear));
+        return command.ExecuteNonQuery();
+    }
+
+    private static void RollBackPurgeFileMoves(IEnumerable<PurgeFileOperation> movedOperations, PurgeExecutionOptions options, PurgeRecoveryManifest manifest)
+    {
+        foreach (var operation in movedOperations.Reverse())
+        {
+            try
+            {
+                if (File.Exists(operation.DestinationPath))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(operation.SourcePath)!);
+                    options.MoveFile(operation.DestinationPath, operation.SourcePath, false);
+                }
+
+                operation.Status = "RolledBack";
+            }
+            catch (Exception ex)
+            {
+                operation.Status = "RollbackFailed";
+                operation.Error = ex.Message;
+                manifest.Errors.Add($"Could not restore '{operation.SourcePath}': {ex.Message}");
+            }
+        }
+    }
+
+    private static void WritePurgeManifest(string manifestPath, PurgeRecoveryManifest manifest)
+    {
+        manifest.UpdatedAtUtc = DateTime.UtcNow.ToString("O");
+        var tempPath = manifestPath + ".tmp";
+        File.WriteAllText(tempPath, JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tempPath, manifestPath, overwrite: true);
+    }
+
+    private static void TryWritePurgeManifest(string manifestPath, PurgeRecoveryManifest manifest)
+    {
         try
         {
-            var extension = Path.GetExtension(path);
-            if (string.IsNullOrWhiteSpace(extension))
-            {
-                extension = ".jpg";
-            }
-
-            var timestamp = DateTime.Now.ToString("yyyyMMddHHmmss");
-            var destination = Path.Combine(
-                AppStorageService.PhotoDeletedDirectory,
-                $"{SanitizeFileName(lrn)}_{kind}_{timestamp}{extension}");
-            File.Move(path, destination, overwrite: false);
+            WritePurgeManifest(manifestPath, manifest);
         }
         catch
         {
-            // Purge should continue even if a stale/locked file cannot be moved.
+            // A verified safety backup remains the final recovery source if manifest reporting fails.
         }
     }
 
@@ -379,4 +644,21 @@ public static class StorageManagerService
 
         return value;
     }
+}
+
+internal enum PurgeFailurePoint
+{
+    BeforeFileMove,
+    BeforeDatabaseTransaction,
+    AfterRelatedRowsDeleted,
+    AfterStudentRowsDeleted,
+    BeforeVacuum
+}
+
+internal sealed class PurgeExecutionOptions
+{
+    public Func<string, BackupOperationResult> CreateBackup { get; init; } = BackupService.CreateBackup;
+    public Func<string, BackupOperationResult> ValidateBackup { get; init; } = BackupService.ValidateBackup;
+    public Action<string, string, bool> MoveFile { get; init; } = static (source, destination, overwrite) => File.Move(source, destination, overwrite);
+    public Action<PurgeFailurePoint>? FailureInjector { get; init; }
 }

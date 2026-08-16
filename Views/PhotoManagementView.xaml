@@ -64,8 +64,10 @@
                 <StackPanel>
                     <controls:PhotoPreviewControl Width="135"
                                                   Height="180"
+                                                  DecodePixelWidth="270"
                                                   HorizontalAlignment="Center"
-                                                  ImagePath="{Binding DisplayPhotoPath}"
+                                                   ImagePath="{Binding PreviewPath}"
+                                                   StudentLrn="{Binding Lrn}"
                                                   RefreshKey="{Binding DataContext.PhotoRefreshToken, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                   PlaceholderText="No Photo"
                                                   Margin="0,0,0,12" />
@@ -169,7 +171,11 @@
                                         Margin="0,0,10,0" />
                                 <Button Content="Start Auto Match &amp; Crop"
                                         Style="{StaticResource PrimaryButton}"
-                                        Command="{Binding StartAutoMatchCropCommand}" />
+                                        Command="{Binding StartAutoMatchCropCommand}"
+                                        Margin="0,0,10,0" />
+                                <Button Content="Cancel Processing"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding CancelBatchCommand}" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -387,8 +393,10 @@
                             <StackPanel Visibility="{Binding HasSelectedWebcamStudent, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <controls:PhotoPreviewControl Width="180"
                                                               Height="240"
+                                                              DecodePixelWidth="360"
                                                               HorizontalAlignment="Center"
-                                                              ImagePath="{Binding SelectedWebcamStudentPhotoPath}"
+                                                              ImagePath="{Binding SelectedWebcamStudent.PhotoPreviewPath}"
+                                                              StudentLrn="{Binding SelectedWebcamStudent.Lrn}"
                                                               RefreshKey="{Binding PhotoRefreshToken}"
                                                               PlaceholderText="No Photo"
                                                               Margin="0,0,0,14" />

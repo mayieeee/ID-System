@@ -1,6 +1,9 @@
 <UserControl x:Class="SchoolIdManagementSystem.Views.BackupRestoreView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -125,7 +128,53 @@
         </Grid>
 
         <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,16,0,0">
-            <TextBlock Text="{Binding StatusMessage}" FontSize="15" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{Binding StatusMessage}" FontSize="15" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding OperationStatusText}"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Margin="0,6,0,0"
+                                   Visibility="{Binding IsAdministrativeOperationBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Content="Cancel"
+                            Style="{StaticResource SecondaryButton}"
+                            Command="{Binding CancelOperationCommand}"
+                            Margin="12,0,0,0"
+                            Visibility="{Binding IsAdministrativeOperationBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </Grid>
+                <ProgressBar Grid.Row="1"
+                             Height="8"
+                             Margin="0,10,0,0"
+                             Minimum="0"
+                             Maximum="100"
+                             Value="{Binding OperationProgress}"
+                             Visibility="{Binding IsAdministrativeOperationBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Border Grid.Row="2"
+                        Margin="0,10,0,0"
+                        Padding="10"
+                        CornerRadius="6"
+                        Background="#FEE2E2"
+                        BorderBrush="#FCA5A5"
+                        BorderThickness="1"
+                        Visibility="{Binding IsProtectedRestoreCommit, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock Text="Restoring application data. Do not close the application. Cancellation is disabled until restore or rollback finishes."
+                               Foreground="#991B1B"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                </Border>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

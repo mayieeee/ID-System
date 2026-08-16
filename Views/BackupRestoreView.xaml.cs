@@ -9,5 +9,12 @@ public partial class BackupRestoreView : UserControl
     {
         InitializeComponent();
         DataContext = new BackupRestoreViewModel();
+        Unloaded += (_, _) =>
+        {
+            if (DataContext is BackupRestoreViewModel viewModel)
+            {
+                viewModel.OnViewUnloaded();
+            }
+        };
     }
 }

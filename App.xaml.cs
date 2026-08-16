@@ -13,7 +13,6 @@ public partial class App : Application
         try
         {
             DatabaseService.InitializeDatabase();
-            StudentService.EnsureMissingPhotoPreviews();
             Debug.WriteLine(DatabaseService.GetDatabaseStatusMessage());
         }
         catch (Exception ex)

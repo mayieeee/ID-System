@@ -10,12 +10,41 @@ public static class SmartCropService
     private const int OutputHeight = 800;
     private const double OutputRatio = 0.75;
 
-    public static (SmartCropSummary Summary, List<SmartCropResultRow> Rows) ProcessMatchedPhotos()
+    public static Task<SmartCropBatchResult> ProcessMatchedPhotosAsync(
+        IReadOnlyCollection<string> studentLrns,
+        CancellationToken cancellationToken,
+        IProgress<PhotoBatchProgress>? progress = null)
+    {
+        return ProcessMatchedPhotosAsync(studentLrns, cancellationToken, progress, new SmartCropExecutionOptions());
+    }
+
+    internal static Task<SmartCropBatchResult> ProcessMatchedPhotosAsync(
+        IReadOnlyCollection<string> studentLrns,
+        CancellationToken cancellationToken,
+        IProgress<PhotoBatchProgress>? progress,
+        SmartCropExecutionOptions options)
+    {
+        return Task.Run(() => ProcessMatchedPhotos(studentLrns, cancellationToken, progress, options));
+    }
+
+    private static SmartCropBatchResult ProcessMatchedPhotos(
+        IReadOnlyCollection<string> studentLrns,
+        CancellationToken cancellationToken,
+        IProgress<PhotoBatchProgress>? progress,
+        SmartCropExecutionOptions options)
     {
         AppStorageService.EnsureStorageFolders();
 
         var summary = new SmartCropSummary();
         var rows = new List<SmartCropResultRow>();
+        var normalizedLrns = studentLrns
+            .Where(lrn => !string.IsNullOrWhiteSpace(lrn))
+            .Select(lrn => lrn.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var studentsByLrn = StudentService.GetStudentsByLrns(normalizedLrns)
+            .Where(student => !string.Equals(student.RecordStatus, "Archived", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(student => student.Lrn, StringComparer.OrdinalIgnoreCase);
         var cascadePath = ResolveCascadePath();
 
         if (!File.Exists(cascadePath))
@@ -25,16 +54,9 @@ public static class SmartCropService
                 Status = "Needs Manual Fix",
                 WarningMessage = "Face detection model is missing. Expected Assets/Cascades/haarcascade_frontalface_default.xml."
             });
-            summary.NeedsReview = 1;
-            return (summary, rows);
+            summary.Failed = normalizedLrns.Count;
+            return new SmartCropBatchResult { Summary = summary, Rows = rows };
         }
-
-        var students = StudentService.GetAllStudents()
-            .Where(student => !string.Equals(student.RecordStatus, "Archived", StringComparison.OrdinalIgnoreCase))
-            .Where(student => !string.IsNullOrWhiteSpace(student.PhotoOriginalPath))
-            .OrderBy(student => SchoolIdManagementSystem.Helpers.StudentNameSorter.SortKey(student.Fullname))
-            .ThenBy(student => student.Fullname)
-            .ToList();
 
         using var classifier = new CascadeClassifier(cascadePath);
         if (classifier.Empty())
@@ -44,13 +66,74 @@ public static class SmartCropService
                 Status = "Needs Manual Fix",
                 WarningMessage = "Face detection model could not be loaded."
             });
-            summary.NeedsReview = 1;
-            return (summary, rows);
+            summary.Failed = normalizedLrns.Count;
+            return new SmartCropBatchResult { Summary = summary, Rows = rows };
         }
 
-        foreach (var student in students)
+        for (var index = 0; index < normalizedLrns.Count; index++)
         {
-            var row = ProcessStudent(student, classifier);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new SmartCropBatchResult
+                {
+                    Summary = summary,
+                    Rows = rows,
+                    IsCanceled = true,
+                    Remaining = normalizedLrns.Count - index
+                };
+            }
+
+            var lrn = normalizedLrns[index];
+            progress?.Report(new PhotoBatchProgress
+            {
+                Stage = "Auto-cropping photo",
+                Current = index + 1,
+                Total = normalizedLrns.Count,
+                StudentLrn = lrn
+            });
+
+            SmartCropResultRow row;
+            if (!studentsByLrn.TryGetValue(lrn, out var student))
+            {
+                row = new SmartCropResultRow
+                {
+                    Lrn = lrn,
+                    Status = "Failed",
+                    WarningMessage = "Student record was not found or is archived."
+                };
+            }
+            else
+            {
+                try
+                {
+                    options.BeforeStudent?.Invoke(student, index);
+                    row = ProcessStudent(student, classifier);
+                }
+                catch (Exception ex)
+                {
+                    row = new SmartCropResultRow
+                    {
+                        Lrn = student.Lrn,
+                        StudentName = student.Fullname,
+                        OriginalPath = student.PhotoOriginalPath,
+                        ProcessedPath = student.PhotoProcessedPath,
+                        PreviewPath = student.PhotoPreviewPath,
+                        Status = "Failed",
+                        WarningMessage = ex.Message
+                    };
+                    PhotoLogService.AddPhotoLog(new PhotoLog
+                    {
+                        StudentLrn = student.Lrn,
+                        OriginalFileName = Path.GetFileName(student.PhotoOriginalPath),
+                        OriginalPath = student.PhotoOriginalPath,
+                        ProcessedPath = student.PhotoProcessedPath,
+                        Status = "Failed",
+                        WarningMessage = ex.Message
+                    });
+                    AuditLogService.Record("StudentPhotoCropFailed", "Photo", AuditLogService.ResultFailure, "Student photo processing failed; the batch continued with the next student.", "Student", student.Lrn);
+                }
+            }
+
             rows.Add(row);
             summary.TotalProcessed++;
 
@@ -65,13 +148,16 @@ public static class SmartCropService
                 case "Manual":
                     summary.ManualCropNeeded++;
                     break;
+                case "Failed":
+                    summary.Failed++;
+                    break;
                 default:
                     summary.NeedsReview++;
                     break;
             }
         }
 
-        return (summary, rows);
+        return new SmartCropBatchResult { Summary = summary, Rows = rows };
     }
 
     public static SmartCropResultRow ProcessStudentPhoto(string lrn)
@@ -126,13 +212,13 @@ public static class SmartCropService
         {
             if (string.IsNullOrWhiteSpace(student.PhotoOriginalPath) || !File.Exists(student.PhotoOriginalPath))
             {
-                return UpdateStatus(student, row, "Needs Manual Fix", "Original photo file is missing.", null);
+                return UpdateStatus(student, row, "Failed", "Original photo file is missing.", null);
             }
 
             using var source = Cv2.ImRead(student.PhotoOriginalPath, ImreadModes.Color);
             if (source.Empty())
             {
-                return UpdateStatus(student, row, "Needs Manual Fix", "Photo file could not be opened.", null);
+                return UpdateStatus(student, row, "Failed", "Photo file could not be opened.", null);
             }
 
             using var gray = new Mat();
@@ -176,7 +262,7 @@ public static class SmartCropService
         }
         catch (Exception ex)
         {
-            return UpdateStatus(student, row, "Needs Manual Fix", ex.Message, null);
+            return UpdateStatus(student, row, "Failed", ex.Message, null);
         }
     }
 
@@ -284,4 +370,9 @@ public static class SmartCropService
 
         return value;
     }
+}
+
+internal sealed class SmartCropExecutionOptions
+{
+    public Action<Student, int>? BeforeStudent { get; init; }
 }

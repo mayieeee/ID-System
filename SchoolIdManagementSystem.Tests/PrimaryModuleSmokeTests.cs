@@ -1,0 +1,62 @@
+using System.Threading;
+using System.Windows;
+using SchoolIdManagementSystem.Services;
+using SchoolIdManagementSystem.Views;
+using Xunit;
+
+namespace SchoolIdManagementSystem.Tests;
+
+public sealed class PrimaryModuleSmokeTests
+{
+    [Fact]
+    public void PrimaryViews_LoadTheirXamlAndViewModelsAgainstDisposableData()
+    {
+        using var fixture = new TestDatabaseFixture();
+        Exception? failure = null;
+        var loadedModules = new List<string>();
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var app = new App
+                {
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown
+                };
+                app.InitializeComponent();
+
+                Load("Dashboard", new DashboardView(_ => { }));
+                Load("Import Excel", new ImportExcelView());
+                Load("Student Records", new StudentRecordsExplorerView());
+                Load("Photo Management", new PhotoManagementView());
+                Load("Template Manager", new TemplateManagementView());
+                Load("ID Preview and Printing", new IdPreviewPrintingView());
+                Load("Backup and Restore", new BackupRestoreView());
+                Load("Storage Manager", new StorageManagerView());
+                Load("Audit Log", new AuditLogView());
+                Load("Settings", new SettingsView());
+
+                var template = TemplateService.GetAllTemplates().First();
+                var templateMaker = new TemplateFieldEditorWindow(template);
+                templateMaker.ApplyTemplate();
+                loadedModules.Add("Template Maker");
+
+                void Load(string name, FrameworkElement view)
+                {
+                    view.ApplyTemplate();
+                    loadedModules.Add(name);
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The WPF module smoke-test thread did not finish.");
+        Assert.Null(failure);
+        Assert.Equal(11, loadedModules.Count);
+    }
+}

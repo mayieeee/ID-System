@@ -85,6 +85,38 @@ public static class StudentService
         return reader.Read() ? ReadStudent(reader) : null;
     }
 
+    public static List<Student> GetStudentsByLrns(IReadOnlyCollection<string> studentLrns)
+    {
+        var normalizedLrns = studentLrns
+            .Where(lrn => !string.IsNullOrWhiteSpace(lrn))
+            .Select(lrn => lrn.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (normalizedLrns.Count == 0)
+        {
+            return [];
+        }
+
+        var studentsByLrn = new Dictionary<string, Student>(StringComparer.OrdinalIgnoreCase);
+        foreach (var chunk in normalizedLrns.Chunk(400))
+        {
+            var parameterNames = chunk.Select((_, index) => $"@Lrn{index}").ToArray();
+            var parameters = chunk
+                .Select((lrn, index) => DatabaseService.Parameter(parameterNames[index], lrn))
+                .ToArray();
+            var students = QueryStudents($"SELECT * FROM Students WHERE Lrn IN ({string.Join(", ", parameterNames)});", parameters);
+            foreach (var student in students)
+            {
+                studentsByLrn[student.Lrn] = student;
+            }
+        }
+
+        return normalizedLrns
+            .Where(studentsByLrn.ContainsKey)
+            .Select(lrn => studentsByLrn[lrn])
+            .ToList();
+    }
+
     public static List<Student> GetAllStudents()
     {
         return QueryStudents("SELECT * FROM Students;")
@@ -93,50 +125,35 @@ public static class StudentService
             .ToList();
     }
 
+    public static int CountActiveStudentsWithoutOriginalPhoto()
+    {
+        return Convert.ToInt32(DatabaseService.ExecuteScalar(
+            """
+            SELECT COUNT(*)
+            FROM Students
+            WHERE COALESCE(RecordStatus, 'Active') <> 'Archived'
+              AND TRIM(COALESCE(PhotoOriginalPath, '')) = '';
+            """));
+    }
+
     public static List<SchoolYearFolder> GetSchoolYearFolders()
     {
-        var students = GetAllStudents()
-            .Where(student => !string.Equals(student.RecordStatus, "Archived", StringComparison.OrdinalIgnoreCase))
-            .Where(student => !string.IsNullOrWhiteSpace(student.SchoolYear))
-            .ToList();
-
-        return students
-            .GroupBy(student => student.SchoolYear!.Trim())
-            .OrderByDescending(group => group.Key)
-            .Select(group => new SchoolYearFolder(group.Key, group.Count()))
-            .ToList();
+        return StudentRecordsQueryService.GetSchoolYearFolders();
     }
 
     public static List<SectionFolder> GetSectionFolders(string schoolYear)
     {
-        var sections = new Dictionary<string, SectionFolderCount>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var student in ActiveStudentsForSchoolYear(schoolYear))
-        {
-            AddSection(sections, schoolYear, student.Year1, student.Y1Section);
-            AddSection(sections, schoolYear, student.Year2, student.Y2Section);
-            AddSection(sections, schoolYear, student.Year3, student.Y3Section);
-            AddSection(sections, schoolYear, student.Year4, student.Y4Section);
-        }
-
-        return sections.Values
-            .OrderBy(section => section.YearLevel)
-            .ThenBy(section => section.SectionName)
-            .Select(section => new SectionFolder(section.SchoolYear, section.YearLevel, section.SectionName, section.TotalStudents))
-            .ToList();
+        return StudentRecordsQueryService.GetSectionFolders(schoolYear);
     }
 
     public static List<Student> GetStudentsBySection(string schoolYear, string yearLevel, string sectionName)
     {
-        return ActiveStudentsForSchoolYear(schoolYear)
-            .Where(student =>
-                MatchesSection(student.Year1, student.Y1Section, yearLevel, sectionName) ||
-                MatchesSection(student.Year2, student.Y2Section, yearLevel, sectionName) ||
-                MatchesSection(student.Year3, student.Y3Section, yearLevel, sectionName) ||
-                MatchesSection(student.Year4, student.Y4Section, yearLevel, sectionName))
-            .OrderBy(student => StudentNameSorter.SortKey(student.Fullname))
-            .ThenBy(student => student.Fullname)
-            .ToList();
+        return StudentRecordsQueryService.GetStudentsBySection(schoolYear, yearLevel, sectionName);
+    }
+
+    public static List<SectionFolder> GetRecentSectionFolders(IReadOnlyList<SectionFolder> requestedSections)
+    {
+        return StudentRecordsQueryService.GetRecentSectionFolders(requestedSections);
     }
 
     public static List<Student> SearchStudents(string searchText)
@@ -158,37 +175,45 @@ public static class StudentService
             DatabaseService.Parameter("@Search", search));
     }
 
-    public static void EnsureMissingPhotoPreviews()
+    public static Student? GetStudentRequiringPreview(string lrn)
     {
-        var students = GetAllStudents()
-            .Where(student => string.IsNullOrWhiteSpace(student.PhotoPreviewPath))
-            .Where(student => !string.IsNullOrWhiteSpace(student.PhotoProcessedPath) ||
-                              !string.IsNullOrWhiteSpace(student.PhotoOriginalPath))
-            .ToList();
-
-        foreach (var student in students)
+        using var connection = DatabaseService.CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            SELECT *
+            FROM Students
+            WHERE Lrn = @Lrn
+              AND (TRIM(COALESCE(PhotoProcessedPath, '')) <> ''
+                   OR TRIM(COALESCE(PhotoOriginalPath, '')) <> '')
+            LIMIT 1;
+            """;
+        command.Parameters.Add(DatabaseService.Parameter("@Lrn", lrn));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
         {
-            var previewPath = ImagePreviewService.GenerateStudentPreview(
-                student.Lrn,
-                student.PhotoProcessedPath,
-                student.PhotoOriginalPath);
-
-            if (string.IsNullOrWhiteSpace(previewPath))
-            {
-                continue;
-            }
-
-            DatabaseService.ExecuteNonQuery(
-                """
-                UPDATE Students
-                SET PhotoPreviewPath = @PhotoPreviewPath,
-                    UpdatedAt = @UpdatedAt
-                WHERE Lrn = @Lrn;
-                """,
-                DatabaseService.Parameter("@PhotoPreviewPath", previewPath),
-                DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
-                DatabaseService.Parameter("@Lrn", student.Lrn));
+            return null;
         }
+
+        var student = ReadStudent(reader);
+        return !string.IsNullOrWhiteSpace(student.PhotoPreviewPath) && File.Exists(student.PhotoPreviewPath)
+            ? null
+            : student;
+    }
+
+    public static void UpdateStudentPreviewPath(string lrn, string previewPath)
+    {
+        DatabaseService.ExecuteNonQuery(
+            """
+            UPDATE Students
+            SET PhotoPreviewPath = @PhotoPreviewPath,
+                UpdatedAt = @UpdatedAt
+            WHERE Lrn = @Lrn;
+            """,
+            DatabaseService.Parameter("@PhotoPreviewPath", previewPath),
+            DatabaseService.Parameter("@UpdatedAt", DateTime.UtcNow.ToString("O")),
+            DatabaseService.Parameter("@Lrn", lrn));
     }
 
     public static void ArchiveStudent(string lrn)
@@ -325,6 +350,11 @@ public static class StudentService
         return true;
     }
 
+    internal static List<Student> QueryStudentsForRecords(string sql, params SqliteParameter[] parameters)
+    {
+        return QueryStudents(sql, parameters);
+    }
+
     private static List<Student> QueryStudents(string sql, params SqliteParameter[] parameters)
     {
         var students = new List<Student>();
@@ -399,55 +429,6 @@ public static class StudentService
         }
 
         return value;
-    }
-
-    private static List<Student> ActiveStudentsForSchoolYear(string schoolYear)
-    {
-        return GetAllStudents()
-            .Where(student => !string.Equals(student.RecordStatus, "Archived", StringComparison.OrdinalIgnoreCase))
-            .Where(student => string.Equals(student.SchoolYear?.Trim(), schoolYear.Trim(), StringComparison.OrdinalIgnoreCase))
-            .ToList();
-    }
-
-    private static void AddSection(Dictionary<string, SectionFolderCount> sections, string schoolYear, string? yearLevel, string? sectionName)
-    {
-        if (string.IsNullOrWhiteSpace(sectionName))
-        {
-            return;
-        }
-
-        var cleanYearLevel = yearLevel?.Trim() ?? string.Empty;
-        var cleanSectionName = sectionName.Trim();
-        var key = $"{cleanYearLevel}\t{cleanSectionName}";
-
-        if (!sections.TryGetValue(key, out var section))
-        {
-            section = new SectionFolderCount(schoolYear, cleanYearLevel, cleanSectionName);
-            sections[key] = section;
-        }
-
-        section.TotalStudents++;
-    }
-
-    private static bool MatchesSection(string? studentYearLevel, string? studentSection, string yearLevel, string sectionName)
-    {
-        return string.Equals(studentYearLevel?.Trim() ?? string.Empty, yearLevel.Trim(), StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(studentSection?.Trim() ?? string.Empty, sectionName.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private sealed class SectionFolderCount
-    {
-        public SectionFolderCount(string schoolYear, string yearLevel, string sectionName)
-        {
-            SchoolYear = schoolYear;
-            YearLevel = yearLevel;
-            SectionName = sectionName;
-        }
-
-        public string SchoolYear { get; }
-        public string YearLevel { get; }
-        public string SectionName { get; }
-        public int TotalStudents { get; set; }
     }
 
     private static SqliteParameter[] StudentParameters(Student student)

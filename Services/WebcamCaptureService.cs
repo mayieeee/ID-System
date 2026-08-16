@@ -8,16 +8,29 @@ public sealed class WebcamCaptureService : IDisposable
     private VideoCapture? _capture;
     private Mat? _latestFrame;
 
-    public static List<int> DetectDeviceIndexes(int maxDevices = 6)
+    public static Task<IReadOnlyList<int>> DetectDeviceIndexesAsync(CancellationToken cancellationToken, int maxDevices = 6)
+    {
+        return Task.Run<IReadOnlyList<int>>(() => DetectDeviceIndexes(maxDevices, cancellationToken));
+    }
+
+    public static List<int> DetectDeviceIndexes(int maxDevices = 6, CancellationToken cancellationToken = default)
     {
         var devices = new List<int>();
 
         for (var index = 0; index < maxDevices; index++)
         {
-            using var capture = new VideoCapture(index);
-            if (capture.IsOpened())
+            cancellationToken.ThrowIfCancellationRequested();
+            try
             {
-                devices.Add(index);
+                using var capture = new VideoCapture(index);
+                if (capture.IsOpened())
+                {
+                    devices.Add(index);
+                }
+            }
+            catch
+            {
+                // Missing, unavailable, or busy devices are expected during probing.
             }
         }
 

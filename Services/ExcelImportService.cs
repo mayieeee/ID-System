@@ -1,5 +1,6 @@
-using System.IO;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using ExcelDataReader;
 using SchoolIdManagementSystem.Models;
@@ -29,20 +30,17 @@ public static class ExcelImportService
 
     public static ExcelImportPreviewResult PreviewFiles(IEnumerable<string> filePaths)
     {
-        var result = new ExcelImportPreviewResult();
-        var seenLrns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var files = filePaths.ToList();
-        var correlationId = AuditLogService.NewCorrelationId();
-        AuditLogService.Record("ExcelImportStarted", "Import", AuditLogService.ResultSuccess, $"Excel import preview started for {files.Count:N0} file(s).", correlationId: correlationId);
+        return PreviewFiles(filePaths.ToArray(), null, CancellationToken.None, null);
+    }
 
-        foreach (var filePath in files)
-        {
-            PreviewFile(filePath, result, seenLrns);
-        }
-
-        AuditLogService.Record("ExcelImportPreviewCompleted", "Import", result.Errors.Count == 0 ? AuditLogService.ResultSuccess : AuditLogService.ResultFailure, $"Excel import preview completed with {result.Rows.Count:N0} ready row(s) and {result.Errors.Count:N0} error(s).", correlationId: correlationId);
-
-        return result;
+    public static Task<ExcelImportPreviewResult> PreviewFilesAsync(
+        IEnumerable<string> filePaths,
+        string? schoolYear,
+        CancellationToken cancellationToken,
+        IProgress<ImportOperationProgress>? progress = null)
+    {
+        var files = filePaths.ToArray();
+        return Task.Run(() => PreviewFiles(files, schoolYear, cancellationToken, progress), cancellationToken);
     }
 
     public static ImportSaveResult SavePreviewRows(
@@ -51,124 +49,177 @@ public static class ExcelImportService
         string schoolYear,
         DuplicateImportAction duplicateAction)
     {
-        var rowsList = rows.ToList();
-        var errorsList = previewErrors.ToList();
-        var correlationId = AuditLogService.NewCorrelationId();
-        AuditLogService.Record("ExcelImportStarted", "Import", AuditLogService.ResultSuccess, $"Excel import save started for {rowsList.Count:N0} preview row(s).", correlationId: correlationId);
-        var result = new ImportSaveResult
+        return SavePreviewRows(rows.ToArray(), previewErrors.ToArray(), schoolYear, duplicateAction,
+            CancellationToken.None, null, null);
+    }
+
+    public static Task<ImportSaveResult> SavePreviewRowsAsync(
+        IEnumerable<ExcelStudentPreviewRow> rows,
+        IEnumerable<ImportErrorRow> previewErrors,
+        string schoolYear,
+        DuplicateImportAction duplicateAction,
+        CancellationToken cancellationToken,
+        IProgress<ImportOperationProgress>? progress = null)
+    {
+        var rowSnapshot = rows.ToArray();
+        var errorSnapshot = previewErrors.ToArray();
+        return Task.Run(
+            () => SavePreviewRows(rowSnapshot, errorSnapshot, schoolYear, duplicateAction,
+                cancellationToken, progress, null),
+            cancellationToken);
+    }
+
+    internal static ExcelImportPreviewResult PreviewFiles(
+        IReadOnlyList<string> filePaths,
+        string? schoolYear,
+        CancellationToken cancellationToken,
+        IProgress<ImportOperationProgress>? progress)
+    {
+        var totalWatch = Stopwatch.StartNew();
+        var parseWatch = Stopwatch.StartNew();
+        var parsedRows = new List<ExcelStudentPreviewRow>();
+        var result = new ExcelImportPreviewResult
         {
-            TotalRows = rowsList.Count,
-            Errors = errorsList.Count
+            ExistingLrnChunkSize = StudentImportService.LrnLookupChunkSize
         };
-        var fileResults = rowsList
-            .Select(row => row.SourceFileName)
-            .Concat(errorsList.Select(error => error.SourceFileName))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(fileName => fileName, _ => new ImportSaveResult(), StringComparer.OrdinalIgnoreCase);
 
-        foreach (var fileGroup in rowsList.GroupBy(row => row.SourceFileName))
+        progress?.Report(new ImportOperationProgress { Message = "Reading Excel file..." });
+        foreach (var filePath in filePaths)
         {
-            fileResults[fileGroup.Key].TotalRows = fileGroup.Count();
+            cancellationToken.ThrowIfCancellationRequested();
+            ParseFile(filePath, parsedRows, result, cancellationToken, progress);
         }
 
-        foreach (var errorGroup in errorsList.GroupBy(error => error.SourceFileName))
+        var duplicatedGroups = parsedRows
+            .GroupBy(row => row.Lrn, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .ToArray();
+        var duplicateLrns = duplicatedGroups
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in duplicatedGroups)
         {
-            fileResults[errorGroup.Key].Errors = errorGroup.Count();
-        }
-
-        foreach (var row in rowsList)
-        {
-            try
+            var locations = string.Join(", ", group.Select(row => $"{row.SourceFileName} row {row.RowNumber}"));
+            foreach (var row in group)
             {
-                var fileResult = fileResults[row.SourceFileName];
-                var existing = StudentService.GetStudentByLrn(row.Lrn);
-                if (existing is not null)
-                {
-                    result.Duplicates++;
-                    fileResult.Duplicates++;
-
-                    if (duplicateAction == DuplicateImportAction.Skip)
-                    {
-                        result.SkippedDuplicates++;
-                        fileResult.SkippedDuplicates++;
-                        AuditLogService.Record("DuplicateRecordSkipped", "Import", AuditLogService.ResultSuccess, "Duplicate student record skipped during import.", "Student", row.Lrn, correlationId);
-                        continue;
-                    }
-
-                    var updatedStudent = row.ToStudent(schoolYear);
-                    updatedStudent.PhotoOriginalPath = existing.PhotoOriginalPath;
-                    updatedStudent.PhotoProcessedPath = existing.PhotoProcessedPath;
-                    updatedStudent.PhotoPreviewPath = existing.PhotoPreviewPath;
-                    updatedStudent.SignaturePath = existing.SignaturePath;
-                    updatedStudent.PhotoStatus = existing.PhotoStatus;
-                    updatedStudent.RecordStatus = existing.RecordStatus;
-                    updatedStudent.CreatedAt = existing.CreatedAt;
-
-                    StudentService.UpdateStudent(updatedStudent);
-                    result.UpdatedRecords++;
-                    result.SuccessfulImports++;
-                    fileResult.UpdatedRecords++;
-                    fileResult.SuccessfulImports++;
-                    AuditLogService.Record("DuplicateRecordUpdated", "Import", AuditLogService.ResultSuccess, "Duplicate student record updated during import.", "Student", row.Lrn, correlationId);
-                    continue;
-                }
-
-                StudentService.AddStudent(row.ToStudent(schoolYear));
-                result.NewRecords++;
-                result.SuccessfulImports++;
-                fileResult.NewRecords++;
-                fileResult.SuccessfulImports++;
-            }
-            catch
-            {
-                result.Errors++;
-                fileResults[row.SourceFileName].Errors++;
+                result.Errors.Add(Error(row.SourceFileName, row.RowNumber,
+                    $"Duplicate LRN {row.Lrn} appears at {locations}. All occurrences were excluded."));
             }
         }
 
-        foreach (var fileResult in fileResults)
+        var validRows = parsedRows.Where(row => !duplicateLrns.Contains(row.Lrn)).ToArray();
+        parseWatch.Stop();
+        result.ParsingElapsed = parseWatch.Elapsed;
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(new ImportOperationProgress
         {
-            ImportLogService.AddImportLog(new ImportLog
+            Message = "Checking existing student records...",
+            Processed = result.SourceRows,
+            Total = result.SourceRows
+        });
+        var lookupWatch = Stopwatch.StartNew();
+        var lookup = StudentImportService.GetExistingStudents(
+            validRows.Select(row => row.Lrn).ToArray(), cancellationToken);
+        lookupWatch.Stop();
+        result.ExistingLrnLookupElapsed = lookupWatch.Elapsed;
+        result.ExistingLrnQueries = lookup.QueryCount;
+
+        foreach (var row in validRows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!lookup.Students.TryGetValue(row.Lrn, out var existing))
             {
-                FileName = fileResult.Key,
-                SchoolYear = schoolYear,
-                TotalRows = fileResult.Value.TotalRows,
-                SuccessfulImports = fileResult.Value.SuccessfulImports,
-                Duplicates = fileResult.Value.Duplicates,
-                Errors = fileResult.Value.Errors,
-                ImportedAt = DateTime.UtcNow.ToString("O")
-            });
+                row.ExistsInDatabase = false;
+                row.Status = "New";
+            }
+            else
+            {
+                row.ExistsInDatabase = true;
+                row.Status = !string.IsNullOrWhiteSpace(schoolYear) &&
+                             StudentImportService.ImportFieldsEqual(row, existing, schoolYear.Trim())
+                    ? "Unchanged"
+                    : "Update";
+            }
+
+            result.Rows.Add(row);
         }
 
-        AuditLogService.Record("ExcelImportCompleted", "Import", result.Errors == 0 ? AuditLogService.ResultSuccess : AuditLogService.ResultFailure, $"Excel import completed: {result.SuccessfulImports:N0} saved, {result.Duplicates:N0} duplicate(s), {result.Errors:N0} error(s).", correlationId: correlationId);
-
+        totalWatch.Stop();
+        result.TotalElapsed = totalWatch.Elapsed;
+        progress?.Report(new ImportOperationProgress
+        {
+            Message = $"Preview ready: {result.Rows.Count:N0} valid row(s), {result.Errors.Count:N0} error(s).",
+            Processed = result.SourceRows,
+            Total = result.SourceRows
+        });
+        DiagnosticLogService.Info(nameof(ExcelImportService), nameof(PreviewFiles),
+            $"Excel preview completed with {result.Rows.Count:N0} valid row(s), {result.Errors.Count:N0} error(s), and {result.ExistingLrnQueries:N0} existing-LRN query(s).");
         return result;
     }
 
-    private static void PreviewFile(string filePath, ExcelImportPreviewResult result, HashSet<string> seenLrns)
+    internal static ImportSaveResult SavePreviewRows(
+        IReadOnlyList<ExcelStudentPreviewRow> rows,
+        IReadOnlyList<ImportErrorRow> previewErrors,
+        string schoolYear,
+        DuplicateImportAction duplicateAction,
+        CancellationToken cancellationToken,
+        IProgress<ImportOperationProgress>? progress,
+        StudentImportOptions? options)
+    {
+        if (string.IsNullOrWhiteSpace(schoolYear))
+        {
+            throw new ArgumentException("School year is required.", nameof(schoolYear));
+        }
+
+        var correlationId = AuditLogService.NewCorrelationId();
+        try
+        {
+            return StudentImportService.SaveBatch(rows, previewErrors, schoolYear.Trim(), duplicateAction,
+                correlationId, cancellationToken, progress, options);
+        }
+        catch (OperationCanceledException)
+        {
+            DiagnosticLogService.Info(nameof(ExcelImportService), nameof(SavePreviewRows),
+                "Excel import was canceled before the database transaction began.", correlationId);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLogService.Error(nameof(ExcelImportService), nameof(SavePreviewRows),
+                "Excel import failed and its database transaction was rolled back.", correlationId, ex);
+            throw;
+        }
+    }
+
+    private static void ParseFile(
+        string filePath,
+        ICollection<ExcelStudentPreviewRow> parsedRows,
+        ExcelImportPreviewResult result,
+        CancellationToken cancellationToken,
+        IProgress<ImportOperationProgress>? progress)
     {
         var fileName = Path.GetFileName(filePath);
+        if (!File.Exists(filePath))
+        {
+            result.Errors.Add(Error(fileName, 0, "File does not exist."));
+            return;
+        }
 
         try
         {
-            if (!File.Exists(filePath))
-            {
-                result.Errors.Add(Error(fileName, 0, "File does not exist."));
-                return;
-            }
-
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-
             using var stream = File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = ExcelReaderFactory.CreateReader(stream);
 
+            cancellationToken.ThrowIfCancellationRequested();
             if (!reader.Read())
             {
                 result.Errors.Add(Error(fileName, 0, "Worksheet is empty."));
                 return;
             }
 
-            var headerRowNumber = 1;
+            const int headerRowNumber = 1;
             var columns = BuildColumnMap(reader);
             if (!columns.ContainsKey("Fullname"))
             {
@@ -185,7 +236,9 @@ public static class ExcelImportService
             var rowNumber = headerRowNumber;
             while (reader.Read())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 rowNumber++;
+                result.SourceRows++;
                 var lrn = CellText(reader, columns, "Lrn");
                 var fullname = CellText(reader, columns, "Fullname");
 
@@ -206,12 +259,6 @@ public static class ExcelImportService
                     continue;
                 }
 
-                if (!seenLrns.Add(lrn))
-                {
-                    result.Errors.Add(Error(fileName, rowNumber, $"Duplicate LRN in selected Excel files: {lrn}."));
-                    continue;
-                }
-
                 var birthDate = CellText(reader, columns, "BirthDate");
                 if (!string.IsNullOrWhiteSpace(birthDate) && !IsValidDateText(birthDate))
                 {
@@ -219,13 +266,12 @@ public static class ExcelImportService
                     continue;
                 }
 
-                var exists = StudentService.GetStudentByLrn(lrn) is not null;
-                result.Rows.Add(new ExcelStudentPreviewRow
+                parsedRows.Add(new ExcelStudentPreviewRow
                 {
                     SourceFileName = fileName,
                     RowNumber = rowNumber,
-                    Lrn = lrn,
-                    Fullname = fullname,
+                    Lrn = lrn.Trim(),
+                    Fullname = fullname.Trim(),
                     Address = CellText(reader, columns, "Address"),
                     Sex = CellText(reader, columns, "Sex"),
                     BirthDate = birthDate,
@@ -238,22 +284,32 @@ public static class ExcelImportService
                     Year3 = CellText(reader, columns, "Year3"),
                     Y3Section = CellText(reader, columns, "Y3Section"),
                     Year4 = CellText(reader, columns, "Year4"),
-                    Y4Section = CellText(reader, columns, "Y4Section"),
-                    ExistsInDatabase = exists,
-                    Status = exists ? "Duplicate in database" : "Ready"
+                    Y4Section = CellText(reader, columns, "Y4Section")
                 });
+
+                if (result.SourceRows % 100 == 0)
+                {
+                    progress?.Report(new ImportOperationProgress
+                    {
+                        Message = $"Validating {result.SourceRows:N0} rows...",
+                        Processed = result.SourceRows
+                    });
+                }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
-            result.Errors.Add(Error(fileName, 0, $"Could not read file: {ex.Message}"));
+            throw new InvalidOperationException($"Could not read Excel file '{fileName}'.", ex);
         }
     }
 
     private static Dictionary<string, int> BuildColumnMap(IExcelDataReader reader)
     {
         var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
         for (var index = 0; index < reader.FieldCount; index++)
         {
             var header = NormalizeHeader(CellText(reader.GetValue(index)));
@@ -272,12 +328,9 @@ public static class ExcelImportService
 
     private static string? CellText(IExcelDataReader reader, Dictionary<string, int> columns, string key)
     {
-        if (!columns.TryGetValue(key, out var columnIndex))
-        {
-            return null;
-        }
-
-        return CellText(reader.GetValue(columnIndex));
+        return columns.TryGetValue(key, out var columnIndex)
+            ? CellText(reader.GetValue(columnIndex))
+            : null;
     }
 
     private static string CellText(object? value)

@@ -19,6 +19,7 @@ public static class WindowIconService
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = 64;
             using var stream = File.Open(iconPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             image.StreamSource = stream;
             image.EndInit();

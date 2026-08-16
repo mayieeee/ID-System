@@ -14,7 +14,7 @@ public partial class PhotoManagementView : UserControl
         {
             if (DataContext is PhotoManagementViewModel viewModel)
             {
-                viewModel.StopCamera();
+                viewModel.OnViewUnloaded();
             }
         };
     }

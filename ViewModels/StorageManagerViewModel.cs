@@ -340,6 +340,11 @@ public sealed class StorageManagerViewModel : ViewModelBase
 
     private async Task PurgeSchoolYearAsync()
     {
+        if (IsBusy)
+        {
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(SelectedSchoolYear))
         {
             StatusMessage = "Select a school year before purging.";
@@ -347,27 +352,27 @@ public sealed class StorageManagerViewModel : ViewModelBase
             return;
         }
 
-        if (!StorageManagerService.HasRecentBackup())
+        if (PurgeSummary is null || !string.Equals(PurgeSummary.SchoolYear, SelectedSchoolYear, StringComparison.OrdinalIgnoreCase))
         {
-            var backupWarning = DialogService.ShowConfirmation(
-                "Backup Recommended",
-                "No recent backup was found.",
-                "Create a backup before purging school year data. Continue to purge only if you already have a safe backup.",
-                "Continue Anyway",
-                "Cancel",
-                DialogType.Warning);
+            PurgeSummary = await StorageManagerService.GetPurgeSummaryAsync(SelectedSchoolYear);
+        }
 
-            if (!backupWarning.Confirmed)
-            {
-                StatusMessage = "Purge cancelled. Create a backup first.";
-                return;
-            }
+        if (PurgeSummary is null)
+        {
+            StatusMessage = "The purge summary could not be prepared.";
+            return;
         }
 
         var answer = DialogService.ShowConfirmation(
             "Purge School Year",
             $"Purge all records for {SelectedSchoolYear}?",
-            "This will remove student records for the selected school year and move linked files to the deleted-photo holding folder. Please create a backup first.",
+            $"Students: {PurgeSummary.StudentCount:N0}\n" +
+            $"Original photos: {PurgeSummary.OriginalPhotoCount:N0}\n" +
+            $"Processed photos: {PurgeSummary.ProcessedPhotoCount:N0}\n" +
+            $"Preview photos: {PurgeSummary.PreviewPhotoCount:N0}\n" +
+            $"Signatures: {PurgeSummary.SignatureCount:N0}\n" +
+            $"Other managed files: {PurgeSummary.OtherManagedFileCount:N0}\n\n" +
+            "The system must create and verify a safety backup before any linked file or student record is changed.",
             "Purge",
             "Cancel",
             DialogType.Danger);
@@ -381,8 +386,23 @@ public sealed class StorageManagerViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var count = await StorageManagerService.PurgeSchoolYearAsync(SelectedSchoolYear);
-            StatusMessage = $"Purged {count:N0} student record(s) for {SelectedSchoolYear}.";
+            StatusMessage = "Creating and verifying the mandatory safety backup...";
+            var result = await StorageManagerService.PurgeSchoolYearAsync(SelectedSchoolYear);
+            if (!result.Success)
+            {
+                StatusMessage = result.Message;
+                DialogService.ShowError(
+                    "Purge School Year",
+                    result.Message,
+                    $"Errors: {result.Errors:N0}\nSafety backup: {result.SafetyBackupPath ?? "Not created"}\nRecovery manifest: {result.RecoveryManifestPath ?? "Not required"}");
+                return;
+            }
+
+            StatusMessage = $"Purged {result.StudentsRemoved:N0} student record(s). Moved {result.FilesMoved:N0} file(s); skipped {result.FilesSkipped:N0}; errors {result.Errors:N0}.";
+            DialogService.ShowSuccess(
+                "School Year Purged",
+                StatusMessage,
+                $"Safety backup: {result.SafetyBackupPath}\nRecovery manifest: {result.RecoveryManifestPath}");
             SelectedSchoolYear = null;
             await RefreshAsync();
         }

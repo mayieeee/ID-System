@@ -208,7 +208,7 @@
                     <Border Style="{StaticResource CardBorder}" Padding="20" Margin="0,0,10,0">
                         <StackPanel>
                             <TextBlock Text="Purge Old School Year" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
-                            <TextBlock Text="Use this only after creating a backup. Linked files are moved to the deleted-photo holding folder before records are removed."
+                            <TextBlock Text="The system creates and verifies a safety backup automatically. Linked files are prepared for recovery before records are removed."
                                        TextWrapping="Wrap"
                                        Foreground="{StaticResource TextMutedBrush}"
                                        FontSize="14"
@@ -227,6 +227,7 @@
                                 <TextBlock Text="{Binding PurgeSummary.ProcessedPhotoSummary, StringFormat=Processed photos: {0}}" Margin="0,0,0,6" />
                                 <TextBlock Text="{Binding PurgeSummary.PreviewPhotoSummary, StringFormat=Preview photos: {0}}" Margin="0,0,0,6" />
                                 <TextBlock Text="{Binding PurgeSummary.SignatureSummary, StringFormat=Signatures: {0}}" Margin="0,0,0,14" />
+                                <TextBlock Text="{Binding PurgeSummary.OtherManagedFileSummary, StringFormat=Other managed files: {0}}" Margin="0,0,0,14" />
                             </StackPanel>
 
                             <WrapPanel>

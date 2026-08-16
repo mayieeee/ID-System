@@ -8,6 +8,8 @@ namespace SchoolIdManagementSystem.ViewModels;
 
 public sealed class IdPreviewPrintingViewModel : ViewModelBase
 {
+    public const int PreviewBitmapCacheLimit = 3;
+
     private readonly Action<string>? _navigateTo;
     private string _studentSearchText = string.Empty;
     private string _selectedSchoolYear = "All";
@@ -26,6 +28,12 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
     private int _selectedPageNumber = 1;
     private int _lastClickedStudentIndex = -1;
     private string _statusMessage = "Select students, choose print settings, then generate the print preview.";
+    private CancellationTokenSource? _previewCancellation;
+    private CancellationTokenSource? _pageRenderCancellation;
+    private PreviewJob? _previewJob;
+    private int _previewVersion;
+    private bool _isPreviewLoading;
+    private bool _suppressPageRender;
 
     public IdPreviewPrintingViewModel(Action<string>? navigateTo = null)
     {
@@ -57,8 +65,8 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
         };
         PreviewPages = new ObservableCollection<PrintPreviewPage>();
 
-        GeneratePreviewCommand = new RelayCommand(_ => GeneratePreview());
-        RefreshTemplatePreviewCommand = new RelayCommand(_ => RefreshTemplatePreview());
+        GeneratePreviewCommand = new RelayCommand(_ => _ = GeneratePreviewAsync());
+        RefreshTemplatePreviewCommand = new RelayCommand(_ => _ = RefreshTemplatePreviewAsync());
         PrintCommand = new RelayCommand(_ => Print());
         ClearPreviewCommand = new RelayCommand(_ => ClearPreview());
         BackToStudentRecordsCommand = new RelayCommand(_ => BackToStudentRecords());
@@ -86,6 +94,24 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
     public ObservableCollection<string> PaperOrientations { get; }
     public ObservableCollection<string> IdPlacementOptions { get; }
     public ObservableCollection<PrintPreviewPage> PreviewPages { get; }
+
+    public int CachedPreviewBitmapCount => PreviewPages.Count(page => page.Image is not null);
+
+    public bool IsPreviewLoading
+    {
+        get => _isPreviewLoading;
+        private set
+        {
+            if (_isPreviewLoading == value)
+            {
+                return;
+            }
+
+            _isPreviewLoading = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanPrint));
+        }
+    }
 
     public ICommand GeneratePreviewCommand { get; }
     public ICommand RefreshTemplatePreviewCommand { get; }
@@ -301,7 +327,9 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
     public bool CanGoPreviousPage => PreviewPages.Count > 1 && SelectedPageNumber > 1;
     public bool CanGoNextPage => PreviewPages.Count > 1 && SelectedPageNumber < PreviewPages.Count;
     public bool CanPrint =>
+        !IsPreviewLoading &&
         PreviewPages.Count > 0 &&
+        SelectedPreviewPage?.Image is not null &&
         Students.Any(item => item.IsSelected) &&
         SelectedTemplate is not null &&
         !string.IsNullOrWhiteSpace(SelectedPrintType) &&
@@ -324,6 +352,10 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
 
             OnPropertyChanged();
             NotifyPageNavigationChanged();
+            if (!_suppressPageRender && value is not null)
+            {
+                QueuePreviewWindowRender(value.PageNumber);
+            }
         }
     }
 
@@ -351,6 +383,10 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedPreviewPage));
             NotifyPageNavigationChanged();
+            if (!_suppressPageRender)
+            {
+                QueuePreviewWindowRender(safeValue);
+            }
         }
     }
 
@@ -547,27 +583,58 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
 
     private void ClearPreview()
     {
-        PreviewPages.Clear();
-        SelectedPreviewPage = null;
-        SelectedPageNumber = 1;
-        OnPropertyChanged(nameof(CanPrint));
-        NotifyPageNavigationChanged();
+        CancelPreviewWork();
+        ClearPreviewState();
         StatusMessage = "Preview cleared. Your selected students are still checked.";
     }
 
     private void InvalidatePreview()
     {
+        CancelPreviewWork();
         if (PreviewPages.Count == 0 && SelectedPreviewPage is null)
         {
             return;
         }
 
+        ClearPreviewState();
+        StatusMessage = "Print settings changed. Please generate the print preview again before printing.";
+    }
+
+    private void ClearPreviewState()
+    {
+        foreach (var page in PreviewPages)
+        {
+            page.Image = null;
+        }
+
+        _previewJob = null;
         PreviewPages.Clear();
-        SelectedPreviewPage = null;
-        SelectedPageNumber = 1;
+        _suppressPageRender = true;
+        try
+        {
+            SelectedPreviewPage = null;
+            SelectedPageNumber = 1;
+        }
+        finally
+        {
+            _suppressPageRender = false;
+        }
+
+        IsPreviewLoading = false;
+        OnPropertyChanged(nameof(CachedPreviewBitmapCount));
         OnPropertyChanged(nameof(CanPrint));
         NotifyPageNavigationChanged();
-        StatusMessage = "Print settings changed. Please generate the print preview again before printing.";
+    }
+
+    private void CancelPreviewWork()
+    {
+        _previewVersion++;
+        _pageRenderCancellation?.Cancel();
+        _pageRenderCancellation?.Dispose();
+        _pageRenderCancellation = null;
+        _previewCancellation?.Cancel();
+        _previewCancellation?.Dispose();
+        _previewCancellation = null;
     }
 
     private void GoToPreviousPage()
@@ -586,6 +653,28 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
         }
     }
 
+    internal async Task NavigateToPreviewPageAsync(int pageNumber)
+    {
+        if (_previewJob is null || _previewCancellation is null || PreviewPages.Count == 0)
+        {
+            return;
+        }
+
+        var safePageNumber = Math.Clamp(pageNumber, 1, PreviewPages.Count);
+        _suppressPageRender = true;
+        try
+        {
+            SelectedPageNumber = safePageNumber;
+            SelectedPreviewPage = PreviewPages[safePageNumber - 1];
+        }
+        finally
+        {
+            _suppressPageRender = false;
+        }
+
+        await RenderPreviewWindowAsync(safePageNumber, _previewVersion, _previewCancellation.Token);
+    }
+
     private void NotifyPageNavigationChanged()
     {
         OnPropertyChanged(nameof(PageCountText));
@@ -593,10 +682,10 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanGoNextPage));
     }
 
-    private void GeneratePreview()
+    public async Task GeneratePreviewAsync()
     {
-        PreviewPages.Clear();
-        SelectedPreviewPage = null;
+        CancelPreviewWork();
+        ClearPreviewState();
 
         var selectedStudents = Students.Where(item => item.IsSelected).Select(item => item.Student).ToList();
         if (selectedStudents.Count == 0)
@@ -641,76 +730,249 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
             return;
         }
 
-        var validation = TemplateRendererService.ValidateTemplate(SelectedTemplate);
-        if (!validation.IsValid)
+        var version = _previewVersion;
+        _previewCancellation = new CancellationTokenSource();
+        var cancellationToken = _previewCancellation.Token;
+        IsPreviewLoading = true;
+        StatusMessage = "Preparing print preview...";
+
+        try
         {
-            ShowPrintError("The selected template cannot be rendered.", validation.Message);
+            var template = SelectedTemplate;
+            var printType = SelectedPrintType;
+            var idsPerPage = SelectedIdsPerPage;
+            var paperSize = SelectedPaperSize;
+            var paperOrientation = SelectedPaperOrientation;
+            var idPlacement = SelectedIdPlacement;
+
+            var preparation = await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var validation = TemplateRendererService.ValidateTemplate(template);
+                if (!validation.IsValid)
+                {
+                    return new PreviewPreparation(validation, new List<PrintPreviewPage>());
+                }
+
+                var includeFront = printType is "Print Front Only" or "Print Front and Back";
+                var includeBack = printType is "Print Back Only" or "Print Front and Back";
+                var frontIsPortrait = includeFront && TemplateRendererService.IsTemplateSidePortrait(template, "Front");
+                var backIsPortrait = includeBack && TemplateRendererService.IsTemplateSidePortrait(template, "Back");
+                cancellationToken.ThrowIfCancellationRequested();
+                var descriptors = PrintLayoutService.CreatePreviewPageDescriptors(
+                    selectedStudents.Count,
+                    printType,
+                    idsPerPage,
+                    paperSize,
+                    paperOrientation,
+                    idPlacement,
+                    spacingCm,
+                    frontIsPortrait,
+                    backIsPortrait);
+                return new PreviewPreparation(validation, descriptors);
+            }, cancellationToken);
+
+            if (version != _previewVersion || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (!preparation.Validation.IsValid)
+            {
+                ShowPrintError("The selected template cannot be rendered.", preparation.Validation.Message);
+                return;
+            }
+
+            _previewJob = new PreviewJob(
+                selectedStudents,
+                template,
+                printType,
+                idsPerPage,
+                paperSize,
+                paperOrientation,
+                idPlacement,
+                spacingCm,
+                preparation.Pages);
+
+            foreach (var page in preparation.Pages)
+            {
+                PreviewPages.Add(page);
+            }
+
+            _suppressPageRender = true;
+            try
+            {
+                SelectedPreviewPage = PreviewPages.FirstOrDefault();
+                SelectedPageNumber = SelectedPreviewPage?.PageNumber ?? 1;
+            }
+            finally
+            {
+                _suppressPageRender = false;
+            }
+
+            OnPropertyChanged(nameof(CanPrint));
+            NotifyPageNavigationChanged();
+            await RenderPreviewWindowAsync(SelectedPageNumber, version, cancellationToken);
+
+            if (version != _previewVersion || cancellationToken.IsCancellationRequested || SelectedPreviewPage?.Image is null)
+            {
+                return;
+            }
+
+            var debugInfo = SelectedPreviewPage.DebugInfo;
+            StatusMessage = $"Preview ready: {selectedStudents.Count} student(s), {PreviewPages.Count} {paperSize.Name} page(s). Template: {template.TemplateName}. {debugInfo}";
+            AuditLogService.Record("PrintPreviewGenerated", "Printing", AuditLogService.ResultSuccess, $"Virtualized print preview generated for {selectedStudents.Count:N0} student(s) using template '{template.TemplateName}'.", "Template", template.Id.ToString());
+            PreviewGenerated?.Invoke(this, EventArgs.Empty);
+        }
+        catch (InvalidOperationException ex)
+        {
+            ShowPrintWarning(ex.Message);
+        }
+        catch (OperationCanceledException)
+        {
+            // Settings or selection changed while a preview was being prepared.
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLogService.Error(nameof(IdPreviewPrintingViewModel), nameof(GeneratePreviewAsync), "Preview generation failed.", null, ex);
+            ShowPrintError("The print preview could not be generated.", ex.Message);
+        }
+        finally
+        {
+            if (version == _previewVersion)
+            {
+                IsPreviewLoading = false;
+            }
+        }
+    }
+
+    private async Task RefreshTemplatePreviewAsync()
+    {
+        await GeneratePreviewAsync();
+        if (PreviewPages.Count > 0)
+        {
+            StatusMessage += " Template preview refreshed from the latest JSON layout files.";
+        }
+    }
+
+    private void QueuePreviewWindowRender(int pageNumber)
+    {
+        if (_previewJob is null || _previewCancellation is null)
+        {
             return;
         }
 
-        var renderedCards = new List<RenderedIdCard>();
-        var warnings = new List<string>();
-        foreach (var student in selectedStudents)
+        _ = RenderPreviewWindowSafelyAsync(pageNumber, _previewVersion, _previewCancellation.Token);
+    }
+
+    private async Task RenderPreviewWindowSafelyAsync(int pageNumber, int version, CancellationToken previewToken)
+    {
+        try
         {
-            var rendered = TemplateRendererService.RenderTemplate(SelectedTemplate, student);
-            renderedCards.Add(new RenderedIdCard
+            IsPreviewLoading = true;
+            await RenderPreviewWindowAsync(pageNumber, version, previewToken);
+            if (version == _previewVersion && !previewToken.IsCancellationRequested)
+            {
+                StatusMessage = $"Showing page {pageNumber:N0} of {PreviewPages.Count:N0}. Up to {PreviewBitmapCacheLimit} page bitmap(s) are retained.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer page or preview job superseded this render.
+        }
+        catch (Exception ex)
+        {
+            if (version == _previewVersion)
+            {
+                DiagnosticLogService.Error(nameof(IdPreviewPrintingViewModel), nameof(RenderPreviewWindowSafelyAsync), "Preview page rendering failed.", null, ex);
+                StatusMessage = "The selected preview page could not be rendered.";
+            }
+        }
+        finally
+        {
+            if (version == _previewVersion)
+            {
+                IsPreviewLoading = false;
+            }
+        }
+    }
+
+    private async Task RenderPreviewWindowAsync(int pageNumber, int version, CancellationToken previewToken)
+    {
+        var job = _previewJob;
+        if (job is null || job.Pages.Count == 0)
+        {
+            return;
+        }
+
+        _pageRenderCancellation?.Cancel();
+        _pageRenderCancellation?.Dispose();
+        _pageRenderCancellation = CancellationTokenSource.CreateLinkedTokenSource(previewToken);
+        var token = _pageRenderCancellation.Token;
+
+        var pageNumbers = new[] { pageNumber, pageNumber - 1, pageNumber + 1 }
+            .Where(number => number >= 1 && number <= job.Pages.Count)
+            .Distinct()
+            .Take(PreviewBitmapCacheLimit)
+            .ToArray();
+        var retainedNumbers = pageNumbers.ToHashSet();
+
+        foreach (var page in job.Pages.Where(page => !retainedNumbers.Contains(page.PageNumber)))
+        {
+            page.Image = null;
+        }
+        OnPropertyChanged(nameof(CachedPreviewBitmapCount));
+
+        foreach (var number in pageNumbers)
+        {
+            token.ThrowIfCancellationRequested();
+            var descriptor = job.Pages[number - 1];
+            if (descriptor.Image is not null)
+            {
+                continue;
+            }
+
+            var renderedPage = await Task.Run(() => RenderJobPage(job, descriptor, token), token);
+            token.ThrowIfCancellationRequested();
+            if (version != _previewVersion || !ReferenceEquals(job, _previewJob))
+            {
+                return;
+            }
+
+            descriptor.Image = renderedPage.Image;
+            OnPropertyChanged(nameof(CachedPreviewBitmapCount));
+        }
+
+        if (CachedPreviewBitmapCount > PreviewBitmapCacheLimit)
+        {
+            throw new InvalidOperationException("The preview bitmap cache exceeded its configured limit.");
+        }
+    }
+
+    private static PrintPreviewPage RenderJobPage(PreviewJob job, PrintPreviewPage descriptor, CancellationToken cancellationToken)
+    {
+        var cards = new List<RenderedIdCard>(descriptor.StudentCount);
+        foreach (var student in job.Students.Skip(descriptor.StudentStartIndex).Take(descriptor.StudentCount))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var rendered = TemplateRendererService.RenderTemplateSide(job.Template, student, descriptor.SideLabel);
+            cards.Add(new RenderedIdCard
             {
                 Student = student,
                 FrontImage = rendered.FrontImage,
                 BackImage = rendered.BackImage,
                 WarningMessage = rendered.WarningMessage
             });
-
-            if (!string.IsNullOrWhiteSpace(rendered.WarningMessage))
-            {
-                warnings.Add($"{student.Fullname}: {rendered.WarningMessage}");
-            }
         }
 
-        List<PrintPreviewPage> pages;
-        try
-        {
-            pages = PrintLayoutService.CreatePreviewPages(
-                renderedCards,
-                SelectedPrintType,
-                SelectedIdsPerPage,
-                SelectedPaperSize,
-                SelectedPaperOrientation,
-                SelectedIdPlacement,
-                spacingCm);
-        }
-        catch (InvalidOperationException ex)
-        {
-            ShowPrintWarning(ex.Message);
-            return;
-        }
-
-        foreach (var page in pages)
-        {
-            PreviewPages.Add(page);
-        }
-
-        SelectedPreviewPage = PreviewPages.FirstOrDefault();
-        SelectedPageNumber = SelectedPreviewPage?.PageNumber ?? 1;
-        OnPropertyChanged(nameof(CanPrint));
-        NotifyPageNavigationChanged();
-        var firstRendered = renderedCards.Select(card => SelectedPrintType == "Print Back Only" ? card.BackImage : card.FrontImage).FirstOrDefault(image => image is not null);
-        var orientation = firstRendered is not null && firstRendered.PixelHeight > firstRendered.PixelWidth ? "Portrait" : "Landscape";
-        var debugInfo = SelectedPreviewPage?.DebugInfo ?? string.Empty;
-        StatusMessage = warnings.Count == 0
-            ? $"Preview ready: {selectedStudents.Count} student(s), {PreviewPages.Count} {SelectedPaperSize.Name} page(s). Template: {SelectedTemplate.TemplateName}. Rendered ID: {orientation} {firstRendered?.PixelWidth ?? 0} x {firstRendered?.PixelHeight ?? 0}px. {debugInfo}"
-            : $"Preview ready with warning(s): {string.Join(" ", warnings.Take(3))} {debugInfo}";
-        AuditLogService.Record("PrintPreviewGenerated", "Printing", AuditLogService.ResultSuccess, $"Print preview generated for {selectedStudents.Count:N0} student(s) using template '{SelectedTemplate.TemplateName}'.", "Template", SelectedTemplate.Id.ToString());
-        PreviewGenerated?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void RefreshTemplatePreview()
-    {
-        GeneratePreview();
-        if (PreviewPages.Count > 0)
-        {
-            StatusMessage += " Template preview refreshed from the latest JSON layout files.";
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return PrintLayoutService.RenderPreviewPage(
+            cards,
+            descriptor,
+            job.PaperSize,
+            job.PaperOrientation,
+            job.IdPlacement,
+            job.SpacingCm);
     }
 
     private void Print()
@@ -765,7 +1027,7 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
             return;
         }
 
-        if (PreviewPages.Count == 0)
+        if (PreviewPages.Count == 0 || _previewJob is null)
         {
             ShowPrintWarning("Please generate and check the print preview before printing.");
             return;
@@ -791,11 +1053,16 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
 
         try
         {
-            var printed = DirectPrintService.PrintPages(
-                PreviewPages.ToList(),
+            _pageRenderCancellation?.Cancel();
+            var printJob = _previewJob;
+            var firstPage = printJob.Pages[0];
+            var printed = DirectPrintService.PrintPagesOnDemand(
+                printJob.Pages.Count,
+                pageIndex => RenderJobPage(printJob, printJob.Pages[pageIndex], CancellationToken.None),
                 SelectedPrinter,
-                SelectedPaperSize,
-                SelectedPaperOrientation,
+                printJob.PaperOrientation,
+                firstPage.PageWidthDip,
+                firstPage.PageHeightDip,
                 "School ID Print Job");
             if (!printed)
             {
@@ -917,4 +1184,19 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
             _ => true
         };
     }
+
+    private sealed record PreviewPreparation(
+        TemplateValidationResult Validation,
+        IReadOnlyList<PrintPreviewPage> Pages);
+
+    private sealed record PreviewJob(
+        IReadOnlyList<Student> Students,
+        IdTemplate Template,
+        string PrintType,
+        int IdsPerPage,
+        PaperSizeOption PaperSize,
+        string PaperOrientation,
+        string IdPlacement,
+        double SpacingCm,
+        IReadOnlyList<PrintPreviewPage> Pages);
 }

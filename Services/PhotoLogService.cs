@@ -4,6 +4,8 @@ namespace SchoolIdManagementSystem.Services;
 
 public static class PhotoLogService
 {
+    internal static Action? LatestWarningQueryExecutedForTests { get; set; }
+
     public static void AddPhotoLog(PhotoLog log)
     {
         DatabaseService.ExecuteNonQuery(
@@ -28,6 +30,7 @@ public static class PhotoLogService
 
     public static string? GetLatestWarningMessage(string lrn)
     {
+        LatestWarningQueryExecutedForTests?.Invoke();
         using var connection = DatabaseService.CreateConnection();
         connection.Open();
 
