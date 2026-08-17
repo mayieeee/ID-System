@@ -975,6 +975,33 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
             job.SpacingCm);
     }
 
+    private static System.Windows.Documents.DocumentPage RenderJobPrintPage(
+        PreviewJob job,
+        PrintPreviewPage descriptor,
+        CancellationToken cancellationToken)
+    {
+        var cards = new List<RenderedIdCard>(descriptor.StudentCount);
+        foreach (var student in job.Students.Skip(descriptor.StudentStartIndex).Take(descriptor.StudentCount))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var rendered = TemplateRendererService.RenderTemplateSide(
+                job.Template,
+                student,
+                descriptor.SideLabel,
+                PrintRenderOptions.FinalPrint);
+            cards.Add(new RenderedIdCard
+            {
+                Student = student,
+                FrontImage = rendered.FrontImage,
+                BackImage = rendered.BackImage,
+                WarningMessage = rendered.WarningMessage
+            });
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return PrintLayoutService.RenderPrintPage(cards, descriptor);
+    }
+
     private void Print()
     {
         var selectedStudents = Students.Where(item => item.IsSelected).Select(item => item.Student).ToList();
@@ -1055,19 +1082,16 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
         {
             _pageRenderCancellation?.Cancel();
             var printJob = _previewJob;
-            var firstPage = printJob.Pages[0];
-            var printed = DirectPrintService.PrintPagesOnDemand(
-                printJob.Pages.Count,
-                pageIndex => RenderJobPage(printJob, printJob.Pages[pageIndex], CancellationToken.None),
+            StatusMessage = $"Preparing {PrintRenderOptions.FinalPrintDpi:0}-DPI print job. Pages will render on demand.";
+            var printResult = DirectPrintService.PrintPagesOnDemand(
+                printJob.Pages,
+                pageIndex => RenderJobPrintPage(printJob, printJob.Pages[pageIndex], CancellationToken.None),
                 SelectedPrinter,
-                printJob.PaperOrientation,
-                firstPage.PageWidthDip,
-                firstPage.PageHeightDip,
                 "School ID Print Job");
-            if (!printed)
+            if (!printResult.Submitted)
             {
-                StatusMessage = "Printing cancelled.";
-                AuditLogService.Record("CardsPrinted", "Printing", AuditLogService.ResultCancelled, "Printing was cancelled before sending cards.", "Printer", SelectedPrinter);
+                StatusMessage = printResult.Cancelled ? "Printing cancelled." : printResult.Message;
+                AuditLogService.Record("CardsPrinted", "Printing", AuditLogService.ResultCancelled, printResult.Message, "Printer", SelectedPrinter);
                 return;
             }
 
@@ -1085,12 +1109,16 @@ public sealed class IdPreviewPrintingViewModel : ViewModelBase
                 });
             }
 
-            StatusMessage = "Print job sent to printer.";
+            StatusMessage = string.IsNullOrWhiteSpace(printResult.Message)
+                ? $"Print job sent at {PrintRenderOptions.FinalPrintDpi:0} DPI."
+                : $"Print job sent at {PrintRenderOptions.FinalPrintDpi:0} DPI. {printResult.Message}";
             AuditLogService.Record("CardsPrinted", "Printing", AuditLogService.ResultSuccess, $"Cards printed for {selectedStudents.Count:N0} student(s).", "Printer", SelectedPrinter);
             DialogService.ShowSuccess(
                 "Print Job Sent",
-                "Print job sent to printer.",
-                $"Sent {selectedStudents.Count} selected ID(s) to the selected printer.");
+                "Print job sent to printer at exact physical size.",
+                string.IsNullOrWhiteSpace(printResult.Message)
+                    ? $"Sent {selectedStudents.Count} selected ID(s) using {PrintRenderOptions.FinalPrintDpi:0}-DPI card rendering."
+                    : $"Sent {selectedStudents.Count} selected ID(s) using {PrintRenderOptions.FinalPrintDpi:0}-DPI card rendering. {printResult.Message}");
         }
         catch (Exception ex)
         {

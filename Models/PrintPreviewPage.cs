@@ -16,6 +16,7 @@ public sealed class PrintPreviewPage : INotifyPropertyChanged
     public string DebugInfo { get; init; } = string.Empty;
     public int StudentStartIndex { get; init; }
     public int StudentCount { get; init; }
+    public PhysicalPageLayout? PhysicalLayout { get; init; }
 
     public BitmapSource? Image
     {

@@ -45,17 +45,36 @@ public static class TemplateRendererService
 
     public static RenderedTemplateResult RenderTemplateSide(IdTemplate template, Student student, string side)
     {
+        return RenderTemplateSideCore(template, student, side, renderOptions: null);
+    }
+
+    public static RenderedTemplateResult RenderTemplateSide(
+        IdTemplate template,
+        Student student,
+        string side,
+        PrintRenderOptions renderOptions)
+    {
+        ArgumentNullException.ThrowIfNull(renderOptions);
+        return RenderTemplateSideCore(template, student, side, renderOptions);
+    }
+
+    private static RenderedTemplateResult RenderTemplateSideCore(
+        IdTemplate template,
+        Student student,
+        string side,
+        PrintRenderOptions? renderOptions)
+    {
         var warnings = new List<string>();
         BitmapSource? front = null;
         BitmapSource? back = null;
 
         if (string.Equals(side, "Front", StringComparison.OrdinalIgnoreCase))
         {
-            front = RenderSide(template.FrontImagePath, template.FrontLayoutJsonPath, student, warnings, $"{template.Id}:{template.TemplateName}:Front");
+            front = RenderSideCore(template.FrontImagePath, template.FrontLayoutJsonPath, student, warnings, $"{template.Id}:{template.TemplateName}:Front", renderOptions);
         }
         else if (string.Equals(side, "Back", StringComparison.OrdinalIgnoreCase))
         {
-            back = RenderSide(template.BackImagePath, template.BackLayoutJsonPath, student, warnings, $"{template.Id}:{template.TemplateName}:Back");
+            back = RenderSideCore(template.BackImagePath, template.BackLayoutJsonPath, student, warnings, $"{template.Id}:{template.TemplateName}:Back", renderOptions);
         }
         else
         {
@@ -98,6 +117,17 @@ public static class TemplateRendererService
 
     public static BitmapSource RenderSide(string backgroundPath, string layoutPath, Student student, List<string>? warnings = null, string debugLabel = "Template")
     {
+        return RenderSideCore(backgroundPath, layoutPath, student, warnings, debugLabel, renderOptions: null);
+    }
+
+    private static BitmapSource RenderSideCore(
+        string backgroundPath,
+        string layoutPath,
+        Student student,
+        List<string>? warnings,
+        string debugLabel,
+        PrintRenderOptions? renderOptions)
+    {
         var validation = new TemplateValidationResult();
         var layout = LoadLayout(layoutPath, validation, "Template");
         var resolvedBackgroundPath = ResolvePath(backgroundPath, layoutPath);
@@ -129,19 +159,22 @@ public static class TemplateRendererService
         }
 
         var background = LoadBackgroundBitmap(resolvedBackgroundPath);
-        var width = background?.PixelWidth ?? DefaultWidth;
-        var height = background?.PixelHeight ?? DefaultHeight;
+        var designWidth = background?.PixelWidth ?? DefaultWidth;
+        var designHeight = background?.PixelHeight ?? DefaultHeight;
+        var renderGeometry = CreateRenderGeometry(designWidth, designHeight, renderOptions);
 
         var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
         using (var context = visual.RenderOpen())
         {
+            context.PushTransform(new ScaleTransform(renderGeometry.ScaleX, renderGeometry.ScaleY));
             if (background is not null)
             {
-                context.DrawImage(background, new Rect(0, 0, width, height));
+                context.DrawImage(background, new Rect(0, 0, designWidth, designHeight));
             }
             else
             {
-                context.DrawRectangle(Brushes.White, new Pen(Brushes.LightGray, 2), new Rect(0, 0, width, height));
+                context.DrawRectangle(Brushes.White, new Pen(Brushes.LightGray, 2), new Rect(0, 0, designWidth, designHeight));
             }
 
             foreach (var field in layout!.Fields.Values)
@@ -154,12 +187,57 @@ public static class TemplateRendererService
 
                 DrawTextField(context, field, student);
             }
+
+            context.Pop();
         }
 
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(
+            renderGeometry.PixelWidth,
+            renderGeometry.PixelHeight,
+            renderGeometry.Dpi,
+            renderGeometry.Dpi,
+            PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
         return bitmap;
+    }
+
+    private static TemplateRenderGeometry CreateRenderGeometry(
+        int designWidth,
+        int designHeight,
+        PrintRenderOptions? renderOptions)
+    {
+        if (renderOptions is null)
+        {
+            return new TemplateRenderGeometry(
+                designWidth,
+                designHeight,
+                PhysicalUnitConverter.DipsPerInch,
+                1.0,
+                1.0);
+        }
+
+        if (renderOptions.Dpi <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(renderOptions), "Render DPI must be greater than zero.");
+        }
+
+        var isPortrait = designHeight > designWidth;
+        var widthMillimeters = isPortrait
+            ? PrintLayoutService.CardShortEdgeMillimeters
+            : PrintLayoutService.CardLongEdgeMillimeters;
+        var heightMillimeters = isPortrait
+            ? PrintLayoutService.CardLongEdgeMillimeters
+            : PrintLayoutService.CardShortEdgeMillimeters;
+        var widthDips = PhysicalUnitConverter.MillimetersToDips(widthMillimeters);
+        var heightDips = PhysicalUnitConverter.MillimetersToDips(heightMillimeters);
+
+        return new TemplateRenderGeometry(
+            PhysicalUnitConverter.MillimetersToPixels(widthMillimeters, renderOptions.Dpi),
+            PhysicalUnitConverter.MillimetersToPixels(heightMillimeters, renderOptions.Dpi),
+            renderOptions.Dpi,
+            widthDips / designWidth,
+            heightDips / designHeight);
     }
 
     private static void ValidateLayoutFile(string layoutPath, string backgroundPath, string sideName, TemplateValidationResult result)
@@ -668,3 +746,10 @@ internal sealed record TemplateRendererCacheMetrics(
     long BackgroundDecodes,
     int LayoutEntries,
     int BackgroundEntries);
+
+internal sealed record TemplateRenderGeometry(
+    int PixelWidth,
+    int PixelHeight,
+    double Dpi,
+    double ScaleX,
+    double ScaleY);

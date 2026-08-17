@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using SchoolIdManagementSystem.Models;
@@ -8,13 +9,15 @@ namespace SchoolIdManagementSystem.Services;
 
 public static class PrintLayoutService
 {
-    public const double PortraitIdWidthCm = 5.5;
-    public const double PortraitIdHeightCm = 8.5;
-    public const double LandscapeIdWidthCm = 8.5;
-    public const double LandscapeIdHeightCm = 5.5;
-    private const double Dpi = 96.0;
-    private const double MarginCm = 0.45;
+    public const double CardLongEdgeMillimeters = 85.0;
+    public const double CardShortEdgeMillimeters = 55.0;
+    public const double PortraitIdWidthCm = CardShortEdgeMillimeters / 10.0;
+    public const double PortraitIdHeightCm = CardLongEdgeMillimeters / 10.0;
+    public const double LandscapeIdWidthCm = CardLongEdgeMillimeters / 10.0;
+    public const double LandscapeIdHeightCm = CardShortEdgeMillimeters / 10.0;
     public const double IdSpacingCm = 0.25;
+    internal const double LayoutToleranceMillimeters = 0.01;
+    private const double MarginMillimeters = 4.5;
     public const string PaperPortrait = "Portrait";
     public const string PaperLandscape = "Landscape";
     public const string KeepTemplateOrientation = "Keep Template Orientation";
@@ -30,7 +33,7 @@ public static class PrintLayoutService
 
     public static double CmToDip(double cm)
     {
-        return cm / 2.54 * Dpi;
+        return PhysicalUnitConverter.MillimetersToDips(cm * 10.0);
     }
 
     public static List<PrintPreviewPage> CreatePreviewPages(
@@ -42,49 +45,33 @@ public static class PrintLayoutService
         string idPlacement,
         double spacingCm)
     {
-        var pages = new List<PrintPreviewPage>();
-
         if (cards.Count == 0)
         {
-            return pages;
+            return [];
         }
 
-        if (printType == "Print Front and Back")
-        {
-            var frontPages = new List<PrintPreviewPage>();
-            var backPages = new List<PrintPreviewPage>();
-            AddPages(frontPages, cards, idsPerPage, paperSize, paperOrientation, idPlacement, spacingCm, "Front", card => card.FrontImage);
-            AddPages(backPages, cards, idsPerPage, paperSize, paperOrientation, idPlacement, spacingCm, "Back", card => card.BackImage);
+        var frontImage = cards.Select(card => card.FrontImage).FirstOrDefault(image => image is not null);
+        var backImage = cards.Select(card => card.BackImage).FirstOrDefault(image => image is not null);
+        var descriptors = CreatePreviewPageDescriptors(
+            cards.Count,
+            printType,
+            idsPerPage,
+            paperSize,
+            paperOrientation,
+            idPlacement,
+            spacingCm,
+            GetIdSize(frontImage).IsPortrait,
+            GetIdSize(backImage).IsPortrait);
 
-            for (var index = 0; index < Math.Max(frontPages.Count, backPages.Count); index++)
-            {
-                if (index < frontPages.Count)
-                {
-                    pages.Add(frontPages[index]);
-                }
-
-                if (index < backPages.Count)
-                {
-                    pages.Add(backPages[index]);
-                }
-            }
-
-            RenumberPages(pages);
-            return pages;
-        }
-
-        if (printType == "Print Front Only")
-        {
-            AddPages(pages, cards, idsPerPage, paperSize, paperOrientation, idPlacement, spacingCm, "Front", card => card.FrontImage);
-        }
-
-        if (printType == "Print Back Only")
-        {
-            AddPages(pages, cards, idsPerPage, paperSize, paperOrientation, idPlacement, spacingCm, "Back", card => card.BackImage);
-        }
-
-        RenumberPages(pages);
-        return pages;
+        return descriptors
+            .Select(descriptor => RenderPreviewPage(
+                cards.Skip(descriptor.StudentStartIndex).Take(descriptor.StudentCount).ToArray(),
+                descriptor,
+                paperSize,
+                paperOrientation,
+                idPlacement,
+                spacingCm))
+            .ToList();
     }
 
     public static List<PrintPreviewPage> CreatePreviewPageDescriptors(
@@ -107,7 +94,6 @@ public static class PrintLayoutService
         var safeIdsPerPage = Math.Clamp(idsPerPage, 1, 10);
         var includeFront = printType is "Print Front Only" or "Print Front and Back";
         var includeBack = printType is "Print Back Only" or "Print Front and Back";
-
         if (!includeFront && !includeBack)
         {
             return descriptors;
@@ -148,135 +134,117 @@ public static class PrintLayoutService
         string idPlacement,
         double spacingCm)
     {
-        var effectivePaperSize = GetEffectivePaperSize(paperSize, paperOrientation);
-        return RenderPage(
-            cards,
-            descriptor.SideLabel,
-            string.Equals(descriptor.SideLabel, "Back", StringComparison.OrdinalIgnoreCase)
-                ? card => card.BackImage
-                : card => card.FrontImage,
+        var layout = descriptor.PhysicalLayout ?? CreatePhysicalPageLayout(
             paperSize,
-            effectivePaperSize,
             paperOrientation,
             idPlacement,
             spacingCm,
-            descriptor.PageNumber,
-            descriptor.StudentStartIndex);
+            cards.Count,
+            GetIdSize(SelectImage(cards, descriptor.SideLabel)).IsPortrait,
+            descriptor.SideLabel);
+        var visual = CreatePageVisual(cards, descriptor.SideLabel, layout, includePreviewLabel: true);
+        var width = PhysicalUnitConverter.MillimetersToPixels(layout.PageWidthMillimeters, PrintRenderOptions.PreviewDpi);
+        var height = PhysicalUnitConverter.MillimetersToPixels(layout.PageHeightMillimeters, PrintRenderOptions.PreviewDpi);
+        var bitmap = new RenderTargetBitmap(width, height, PrintRenderOptions.PreviewDpi, PrintRenderOptions.PreviewDpi, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return CopyDescriptorWithImage(descriptor, layout, bitmap);
     }
 
-    private static void AddPages(
-        List<PrintPreviewPage> pages,
+    public static DocumentPage RenderPrintPage(
         IReadOnlyList<RenderedIdCard> cards,
-        int idsPerPage,
+        PrintPreviewPage descriptor)
+    {
+        var layout = descriptor.PhysicalLayout
+            ?? throw new InvalidOperationException("The print page is missing its physical layout.");
+        var visual = CreatePageVisual(cards, descriptor.SideLabel, layout, includePreviewLabel: false);
+        var pageSize = new Size(layout.PageWidthDip, layout.PageHeightDip);
+        var pageBounds = new Rect(pageSize);
+        return new DocumentPage(visual, pageSize, pageBounds, pageBounds);
+    }
+
+    public static PhysicalPageLayout CreatePhysicalPageLayout(
         PaperSizeOption paperSize,
         string paperOrientation,
         string idPlacement,
         double spacingCm,
-        string sideLabel,
-        Func<RenderedIdCard, BitmapSource?> imageSelector)
+        int cardCount,
+        bool templateIsPortrait,
+        string sideLabel = "")
     {
+        if (cardCount < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(cardCount));
+        }
+
         var effectivePaperSize = GetEffectivePaperSize(paperSize, paperOrientation);
-        var rotateForPrinting = string.Equals(idPlacement, RotateForPrinting, StringComparison.OrdinalIgnoreCase);
-        var firstImage = cards.Select(imageSelector).FirstOrDefault(image => image is not null);
-        var (idWidthCm, idHeightCm, _) = GetIdSize(firstImage);
-        if (rotateForPrinting)
-        {
-            (idWidthCm, idHeightCm) = (idHeightCm, idWidthCm);
-        }
-
-        var capacity = CalculateCapacity(effectivePaperSize, idWidthCm, idHeightCm, spacingCm);
-        var safeIdsPerPage = Math.Clamp(idsPerPage, 1, 10);
-        if (safeIdsPerPage > capacity)
-        {
-            throw new InvalidOperationException("The selected layout does not fit on the selected paper size. Try reducing IDs per page, reducing spacing, changing paper orientation, or enabling Rotate 90° for Printing.");
-        }
-
-        for (var index = 0; index < cards.Count; index += safeIdsPerPage)
-        {
-            var chunk = cards.Skip(index).Take(safeIdsPerPage).ToList();
-            pages.Add(RenderPage(chunk, sideLabel, imageSelector, paperSize, effectivePaperSize, paperOrientation, idPlacement, spacingCm, pages.Count + 1, index));
-        }
-    }
-
-    private static PrintPreviewPage RenderPage(
-        IReadOnlyList<RenderedIdCard> cards,
-        string sideLabel,
-        Func<RenderedIdCard, BitmapSource?> imageSelector,
-        PaperSizeOption selectedPaperSize,
-        PaperSizeOption effectivePaperSize,
-        string paperOrientation,
-        string idPlacement,
-        double spacingCm,
-        int pageNumber,
-        int studentStartIndex)
-    {
-        var pageWidthDip = CmToDip(effectivePaperSize.WidthCm);
-        var pageHeightDip = CmToDip(effectivePaperSize.HeightCm);
-        var width = (int)Math.Round(pageWidthDip);
-        var height = (int)Math.Round(pageHeightDip);
-        var margin = CmToDip(MarginCm);
-        var idSpacing = CmToDip(spacingCm);
-
-        var firstImage = cards.Select(imageSelector).FirstOrDefault(image => image is not null);
-        var (idWidthCm, idHeightCm, orientation) = GetIdSize(firstImage);
+        var pageWidthMm = effectivePaperSize.WidthCm * 10.0;
+        var pageHeightMm = effectivePaperSize.HeightCm * 10.0;
+        var spacingMm = spacingCm * 10.0;
+        var cardWidthMm = templateIsPortrait ? CardShortEdgeMillimeters : CardLongEdgeMillimeters;
+        var cardHeightMm = templateIsPortrait ? CardLongEdgeMillimeters : CardShortEdgeMillimeters;
         var rotateForPrinting = string.Equals(idPlacement, RotateForPrinting, StringComparison.OrdinalIgnoreCase);
         if (rotateForPrinting)
         {
-            (idWidthCm, idHeightCm) = (idHeightCm, idWidthCm);
-            orientation += " rotated";
+            (cardWidthMm, cardHeightMm) = (cardHeightMm, cardWidthMm);
         }
 
-        var idWidth = CmToDip(idWidthCm);
-        var idHeight = CmToDip(idHeightCm);
-        var columns = CalculateColumns(effectivePaperSize, cards.Count, idWidthCm, idHeightCm, spacingCm);
-        var rows = Math.Max(1, (int)Math.Ceiling(cards.Count / (double)columns));
-        var spacingX = idSpacing;
-        var spacingY = idSpacing;
-
-        var visual = new DrawingVisual();
-        using (var context = visual.RenderOpen())
+        var capacity = CalculateCapacity(pageWidthMm, pageHeightMm, cardWidthMm, cardHeightMm, spacingMm);
+        if (cardCount > capacity)
         {
-            context.DrawRectangle(Brushes.White, null, new Rect(0, 0, pageWidthDip, pageHeightDip));
-            DrawPageLabel(context, effectivePaperSize, paperOrientation, sideLabel, pageHeightDip);
+            throw new InvalidOperationException(LayoutDoesNotFitMessage);
+        }
 
-            for (var i = 0; i < cards.Count; i++)
+        var columns = CalculateColumns(pageWidthMm, pageHeightMm, Math.Max(cardCount, 1), cardWidthMm, cardHeightMm, spacingMm);
+        var rows = cardCount == 0 ? 0 : (int)Math.Ceiling(cardCount / (double)columns);
+        var placements = new List<PhysicalCardPlacement>(cardCount);
+        for (var index = 0; index < cardCount; index++)
+        {
+            var row = index / columns;
+            var column = index % columns;
+            var bounds = new PhysicalRectangle(
+                MarginMillimeters + column * (cardWidthMm + spacingMm),
+                MarginMillimeters + row * (cardHeightMm + spacingMm),
+                cardWidthMm,
+                cardHeightMm);
+            if (bounds.RightMillimeters > pageWidthMm + LayoutToleranceMillimeters ||
+                bounds.BottomMillimeters > pageHeightMm + LayoutToleranceMillimeters)
             {
-                var row = i / columns;
-                var column = i % columns;
-                var x = margin + column * (idWidth + spacingX);
-                var y = margin + row * (idHeight + spacingY);
-                var rect = new Rect(x, y, idWidth, idHeight);
-                var image = PrepareImageForPlacement(imageSelector(cards[i]), rotateForPrinting);
-
-                context.DrawRectangle(Brushes.White, new Pen(Brushes.LightGray, 0.75), rect);
-                if (image is not null)
-                {
-                    context.DrawImage(image, rect);
-                }
-                else
-                {
-                    DrawCenteredText(context, "Missing ID Image", rect);
-                }
+                throw new InvalidOperationException(LayoutDoesNotFitMessage);
             }
+
+            placements.Add(new PhysicalCardPlacement(index, index, bounds));
         }
 
-        var bitmap = new RenderTargetBitmap(width, height, Dpi, Dpi, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-
-        return new PrintPreviewPage
+        return new PhysicalPageLayout
         {
-            PageNumber = pageNumber,
+            PaperName = paperSize.Name,
+            PaperOrientation = paperOrientation,
             SideLabel = sideLabel,
-            PaperName = selectedPaperSize.Name,
-            PageWidthDip = pageWidthDip,
-            PageHeightDip = pageHeightDip,
-            Image = bitmap,
-            DebugInfo = $"{selectedPaperSize.Name} {paperOrientation}: {effectivePaperSize.WidthCm:0.##} x {effectivePaperSize.HeightCm:0.##} cm | ID {orientation}: {idWidthCm:0.##} x {idHeightCm:0.##} cm | ID gap {spacingCm:0.##} cm | Placement: {idPlacement}",
-            StudentStartIndex = studentStartIndex,
-            StudentCount = cards.Count
+            PageWidthMillimeters = pageWidthMm,
+            PageHeightMillimeters = pageHeightMm,
+            CardWidthMillimeters = cardWidthMm,
+            CardHeightMillimeters = cardHeightMm,
+            MarginMillimeters = MarginMillimeters,
+            HorizontalGapMillimeters = spacingMm,
+            VerticalGapMillimeters = spacingMm,
+            Columns = columns,
+            Rows = rows,
+            Capacity = capacity,
+            RotateCardsForPrinting = rotateForPrinting,
+            Cards = placements
         };
     }
+
+    public static PaperSizeOption GetEffectivePaperSize(PaperSizeOption paperSize, string paperOrientation)
+    {
+        return string.Equals(paperOrientation, PaperLandscape, StringComparison.OrdinalIgnoreCase)
+            ? new PaperSizeOption(paperSize.Name, paperSize.HeightCm, paperSize.WidthCm)
+            : paperSize;
+    }
+
+    private const string LayoutDoesNotFitMessage =
+        "The selected layout does not fit on the selected paper size at the exact 85 mm × 55 mm card size. Try reducing IDs per page, reducing spacing, changing paper orientation, or changing Rotate 90° for Printing.";
 
     private static PrintPreviewPage CreateDescriptor(
         int pageNumber,
@@ -289,14 +257,10 @@ public static class PrintLayoutService
         double spacingCm,
         bool isPortrait)
     {
-        var effectivePaperSize = GetEffectivePaperSize(paperSize, paperOrientation);
-        var rotateForPrinting = string.Equals(idPlacement, RotateForPrinting, StringComparison.OrdinalIgnoreCase);
-        var idWidthCm = isPortrait ? PortraitIdWidthCm : LandscapeIdWidthCm;
-        var idHeightCm = isPortrait ? PortraitIdHeightCm : LandscapeIdHeightCm;
+        var layout = CreatePhysicalPageLayout(paperSize, paperOrientation, idPlacement, spacingCm, studentCount, isPortrait, sideLabel);
         var orientation = isPortrait ? "Portrait" : "Landscape";
-        if (rotateForPrinting)
+        if (layout.RotateCardsForPrinting)
         {
-            (idWidthCm, idHeightCm) = (idHeightCm, idWidthCm);
             orientation += " rotated";
         }
 
@@ -305,64 +269,102 @@ public static class PrintLayoutService
             PageNumber = pageNumber,
             SideLabel = sideLabel,
             PaperName = paperSize.Name,
-            PageWidthDip = CmToDip(effectivePaperSize.WidthCm),
-            PageHeightDip = CmToDip(effectivePaperSize.HeightCm),
+            PageWidthDip = layout.PageWidthDip,
+            PageHeightDip = layout.PageHeightDip,
             StudentStartIndex = studentStartIndex,
             StudentCount = studentCount,
-            DebugInfo = $"{paperSize.Name} {paperOrientation}: {effectivePaperSize.WidthCm:0.##} x {effectivePaperSize.HeightCm:0.##} cm | ID {orientation}: {idWidthCm:0.##} x {idHeightCm:0.##} cm | ID gap {spacingCm:0.##} cm | Placement: {idPlacement}"
+            PhysicalLayout = layout,
+            DebugInfo =
+                $"{paperSize.Name} {paperOrientation}: {layout.PageWidthMillimeters / 10.0:0.##} x {layout.PageHeightMillimeters / 10.0:0.##} cm | " +
+                $"ID {orientation}: {layout.CardWidthMillimeters / 10.0:0.##} x {layout.CardHeightMillimeters / 10.0:0.##} cm | " +
+                $"ID gap {spacingCm:0.##} cm | Placement: {idPlacement}"
         };
     }
 
-    private static void ValidateCapacity(
-        PaperSizeOption paperSize,
-        string paperOrientation,
-        string idPlacement,
-        double spacingCm,
-        int idsPerPage,
-        bool isPortrait)
+    private static PrintPreviewPage CopyDescriptorWithImage(PrintPreviewPage descriptor, PhysicalPageLayout layout, BitmapSource image)
     {
-        var effectivePaperSize = GetEffectivePaperSize(paperSize, paperOrientation);
-        var idWidthCm = isPortrait ? PortraitIdWidthCm : LandscapeIdWidthCm;
-        var idHeightCm = isPortrait ? PortraitIdHeightCm : LandscapeIdHeightCm;
-        if (string.Equals(idPlacement, RotateForPrinting, StringComparison.OrdinalIgnoreCase))
+        return new PrintPreviewPage
         {
-            (idWidthCm, idHeightCm) = (idHeightCm, idWidthCm);
-        }
-
-        if (idsPerPage > CalculateCapacity(effectivePaperSize, idWidthCm, idHeightCm, spacingCm))
-        {
-            throw new InvalidOperationException("The selected layout does not fit on the selected paper size. Try reducing IDs per page, reducing spacing, changing paper orientation, or enabling Rotate 90° for Printing.");
-        }
+            PageNumber = descriptor.PageNumber,
+            SideLabel = descriptor.SideLabel,
+            PaperName = descriptor.PaperName,
+            PageWidthDip = layout.PageWidthDip,
+            PageHeightDip = layout.PageHeightDip,
+            DebugInfo = descriptor.DebugInfo,
+            StudentStartIndex = descriptor.StudentStartIndex,
+            StudentCount = descriptor.StudentCount,
+            PhysicalLayout = layout,
+            Image = image
+        };
     }
 
-    private static int CalculateCapacity(PaperSizeOption paperSize, double idWidthCm, double idHeightCm, double spacingCm)
+    private static DrawingVisual CreatePageVisual(IReadOnlyList<RenderedIdCard> cards, string sideLabel, PhysicalPageLayout layout, bool includePreviewLabel)
     {
-        var columns = Math.Max(1, (int)Math.Floor((paperSize.WidthCm - (MarginCm * 2) + spacingCm) / (idWidthCm + spacingCm)));
-        var rows = Math.Max(1, (int)Math.Floor((paperSize.HeightCm - (MarginCm * 2) + spacingCm) / (idHeightCm + spacingCm)));
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+        using var context = visual.RenderOpen();
+        context.DrawRectangle(Brushes.White, null, new Rect(0, 0, layout.PageWidthDip, layout.PageHeightDip));
+        if (includePreviewLabel)
+        {
+            DrawPageLabel(context, layout);
+        }
+
+        foreach (var placement in layout.Cards)
+        {
+            var rect = placement.Bounds.ToDipRect();
+            var card = placement.StudentOffset < cards.Count ? cards[placement.StudentOffset] : null;
+            var image = card is null
+                ? null
+                : PrepareImageForPlacement(
+                    string.Equals(sideLabel, "Back", StringComparison.OrdinalIgnoreCase) ? card.BackImage : card.FrontImage,
+                    layout.RotateCardsForPrinting);
+            context.DrawRectangle(Brushes.White, new Pen(Brushes.LightGray, 0.75), rect);
+            if (image is not null)
+            {
+                context.DrawImage(image, rect);
+            }
+            else
+            {
+                DrawCenteredText(context, "Missing ID Image", rect);
+            }
+        }
+
+        return visual;
+    }
+
+    private static BitmapSource? SelectImage(IReadOnlyList<RenderedIdCard> cards, string sideLabel)
+    {
+        return string.Equals(sideLabel, "Back", StringComparison.OrdinalIgnoreCase)
+            ? cards.Select(card => card.BackImage).FirstOrDefault(image => image is not null)
+            : cards.Select(card => card.FrontImage).FirstOrDefault(image => image is not null);
+    }
+
+    private static void ValidateCapacity(PaperSizeOption paperSize, string paperOrientation, string idPlacement, double spacingCm, int idsPerPage, bool isPortrait)
+    {
+        _ = CreatePhysicalPageLayout(paperSize, paperOrientation, idPlacement, spacingCm, idsPerPage, isPortrait);
+    }
+
+    private static int CalculateCapacity(double pageWidthMm, double pageHeightMm, double cardWidthMm, double cardHeightMm, double spacingMm)
+    {
+        var columns = Math.Max(1, (int)Math.Floor((pageWidthMm - MarginMillimeters * 2 + spacingMm) / (cardWidthMm + spacingMm)));
+        var rows = Math.Max(1, (int)Math.Floor((pageHeightMm - MarginMillimeters * 2 + spacingMm) / (cardHeightMm + spacingMm)));
         return Math.Max(1, columns * rows);
     }
 
-    private static int CalculateColumns(PaperSizeOption paperSize, int count, double idWidthCm, double idHeightCm, double spacingCm)
+    private static int CalculateColumns(double pageWidthMm, double pageHeightMm, int count, double cardWidthMm, double cardHeightMm, double spacingMm)
     {
-        var maxColumns = Math.Max(1, (int)Math.Floor((paperSize.WidthCm - (MarginCm * 2) + spacingCm) / (idWidthCm + spacingCm)));
+        var maxColumns = Math.Max(1, (int)Math.Floor((pageWidthMm - MarginMillimeters * 2 + spacingMm) / (cardWidthMm + spacingMm)));
         for (var columns = Math.Min(maxColumns, count); columns >= 1; columns--)
         {
             var rows = (int)Math.Ceiling(count / (double)columns);
-            var totalHeight = (MarginCm * 2) + (rows * idHeightCm) + (Math.Max(0, rows - 1) * spacingCm);
-            if (totalHeight <= paperSize.HeightCm)
+            var totalHeight = MarginMillimeters * 2 + rows * cardHeightMm + Math.Max(0, rows - 1) * spacingMm;
+            if (totalHeight <= pageHeightMm + LayoutToleranceMillimeters)
             {
                 return columns;
             }
         }
 
         return 1;
-    }
-
-    public static PaperSizeOption GetEffectivePaperSize(PaperSizeOption paperSize, string paperOrientation)
-    {
-        return string.Equals(paperOrientation, PaperLandscape, StringComparison.OrdinalIgnoreCase)
-            ? new PaperSizeOption(paperSize.Name, paperSize.HeightCm, paperSize.WidthCm)
-            : paperSize;
     }
 
     private static BitmapSource? PrepareImageForPlacement(BitmapSource? image, bool rotateForPrinting)
@@ -377,28 +379,24 @@ public static class PrintLayoutService
         return rotated;
     }
 
-    private static (double WidthCm, double HeightCm, string Orientation) GetIdSize(BitmapSource? image)
+    private static (double WidthCm, double HeightCm, string Orientation, bool IsPortrait) GetIdSize(BitmapSource? image)
     {
-        if (image is not null && image.PixelHeight > image.PixelWidth)
-        {
-            return (PortraitIdWidthCm, PortraitIdHeightCm, "Portrait");
-        }
-
-        return (LandscapeIdWidthCm, LandscapeIdHeightCm, "Landscape");
+        return image is not null && image.PixelHeight > image.PixelWidth
+            ? (PortraitIdWidthCm, PortraitIdHeightCm, "Portrait", true)
+            : (LandscapeIdWidthCm, LandscapeIdHeightCm, "Landscape", false);
     }
 
-    private static void DrawPageLabel(DrawingContext context, PaperSizeOption paperSize, string paperOrientation, string sideLabel, double pageHeightDip)
+    private static void DrawPageLabel(DrawingContext context, PhysicalPageLayout layout)
     {
         var text = new FormattedText(
-            $"{paperSize.Name} {paperOrientation} ID Print Preview - {sideLabel}",
+            $"{layout.PaperName} {layout.PaperOrientation} ID Print Preview - {layout.SideLabel}",
             CultureInfo.CurrentCulture,
             FlowDirection.LeftToRight,
             new Typeface("Arial"),
             12,
             Brushes.Gray,
             1.25);
-
-        context.DrawText(text, new Point(CmToDip(1), pageHeightDip - CmToDip(0.65)));
+        context.DrawText(text, new Point(PhysicalUnitConverter.MillimetersToDips(10), layout.PageHeightDip - PhysicalUnitConverter.MillimetersToDips(6.5)));
     }
 
     private static void DrawCenteredText(DrawingContext context, string text, Rect rect)
@@ -415,15 +413,6 @@ public static class PrintLayoutService
             TextAlignment = TextAlignment.Center,
             MaxTextWidth = rect.Width
         };
-
         context.DrawText(formatted, new Point(rect.X, rect.Y + (rect.Height - formatted.Height) / 2));
-    }
-
-    private static void RenumberPages(IReadOnlyList<PrintPreviewPage> pages)
-    {
-        for (var index = 0; index < pages.Count; index++)
-        {
-            pages[index].PageNumber = index + 1;
-        }
     }
 }

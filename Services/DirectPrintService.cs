@@ -2,14 +2,14 @@ using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Markup;
-using System.Windows.Media;
 using SchoolIdManagementSystem.Models;
 
 namespace SchoolIdManagementSystem.Services;
 
 public static class DirectPrintService
 {
+    internal const double PrinterGeometryToleranceMillimeters = 0.5;
+
     public static List<string> GetInstalledPrinters()
     {
         try
@@ -26,18 +26,19 @@ public static class DirectPrintService
         }
     }
 
-    public static bool PrintPages(
+    public static PrintSubmissionResult PrintPagesOnDemand(
         IReadOnlyList<PrintPreviewPage> pages,
+        Func<int, DocumentPage> pageFactory,
         string? printerName,
-        PaperSizeOption paperSize,
-        string paperOrientation,
         string description)
     {
         if (pages.Count == 0)
         {
-            return false;
+            return PrintSubmissionResult.NotSubmitted("The print job has no pages.");
         }
 
+        var firstLayout = pages[0].PhysicalLayout
+            ?? throw new InvalidOperationException("The print job is missing its physical page layout.");
         var dialog = new PrintDialog();
         if (!string.IsNullOrWhiteSpace(printerName))
         {
@@ -46,60 +47,66 @@ public static class DirectPrintService
         }
 
         dialog.PrintTicket ??= new PrintTicket();
-        var firstPage = pages.FirstOrDefault();
-        if (firstPage is not null)
-        {
-            dialog.PrintTicket.PageMediaSize = new PageMediaSize(firstPage.PageWidthDip, firstPage.PageHeightDip);
-        }
-        dialog.PrintTicket.PageOrientation = string.Equals(paperOrientation, PrintLayoutService.PaperLandscape, StringComparison.OrdinalIgnoreCase)
-            ? PageOrientation.Landscape
-            : PageOrientation.Portrait;
+        ApplyExactPageTicket(dialog.PrintTicket, firstLayout);
 
-        if (dialog.ShowDialog() != true)
+        var dialogResult = dialog.ShowDialog();
+        if (dialogResult == true)
         {
-            return false;
+            ApplyExactPageTicket(dialog.PrintTicket, firstLayout);
         }
 
-        var document = CreateFixedDocument(pages);
-        dialog.PrintDocument(document.DocumentPaginator, description);
-        return true;
+        return ExecutePrintRequest(
+            pages,
+            pageFactory,
+            dialogResult,
+            dialogResult == true ? TryReadCapabilities(dialog.PrintQueue, dialog.PrintTicket) : null,
+            paginator => dialog.PrintDocument(paginator, description));
     }
 
-    public static bool PrintPagesOnDemand(
-        int pageCount,
-        Func<int, PrintPreviewPage> pageFactory,
-        string? printerName,
-        string paperOrientation,
-        double pageWidthDip,
-        double pageHeightDip,
-        string description)
+    internal static PrintSubmissionResult ExecutePrintRequest(
+        IReadOnlyList<PrintPreviewPage> pages,
+        Func<int, DocumentPage> pageFactory,
+        bool? dialogResult,
+        PrinterCapabilitySnapshot? capabilities,
+        Action<DocumentPaginator> submit)
     {
-        if (pageCount <= 0)
+        if (dialogResult != true)
         {
-            return false;
+            return PrintSubmissionResult.CancelledByOperator();
         }
 
-        var dialog = new PrintDialog();
-        if (!string.IsNullOrWhiteSpace(printerName))
+        if (pages.Count == 0)
         {
-            using var server = new LocalPrintServer();
-            dialog.PrintQueue = server.GetPrintQueue(printerName);
+            return PrintSubmissionResult.NotSubmitted("The print job has no pages.");
         }
 
-        dialog.PrintTicket ??= new PrintTicket();
-        dialog.PrintTicket.PageMediaSize = new PageMediaSize(pageWidthDip, pageHeightDip);
-        dialog.PrintTicket.PageOrientation = string.Equals(paperOrientation, PrintLayoutService.PaperLandscape, StringComparison.OrdinalIgnoreCase)
-            ? PageOrientation.Landscape
-            : PageOrientation.Portrait;
-
-        if (dialog.ShowDialog() != true)
+        var firstLayout = pages[0].PhysicalLayout
+            ?? throw new InvalidOperationException("The print job is missing its physical page layout.");
+        var warning = string.Empty;
+        foreach (var layout in pages
+                     .Select(page => page.PhysicalLayout
+                         ?? throw new InvalidOperationException("The print job is missing a physical page layout."))
+                     .Distinct())
         {
-            return false;
+            var compatibility = EvaluatePrinterCompatibility(layout, capabilities);
+            if (!compatibility.IsCompatible)
+            {
+                throw new InvalidOperationException(compatibility.Message);
+            }
+
+            if (!compatibility.CapabilitiesKnown)
+            {
+                warning = compatibility.Message;
+            }
         }
 
-        var paginator = new OnDemandPagePaginator(pageCount, pageWidthDip, pageHeightDip, pageFactory);
-        dialog.PrintDocument(paginator, description);
-        return true;
+        var paginator = new OnDemandPrintPaginator(
+            pages.Count,
+            firstLayout.PageWidthDip,
+            firstLayout.PageHeightDip,
+            pageFactory);
+        submit(paginator);
+        return PrintSubmissionResult.SubmittedWithWarning(warning);
     }
 
     public static string? GetDefaultPrinter()
@@ -115,89 +122,173 @@ public static class DirectPrintService
         }
     }
 
-    private static FixedDocument CreateFixedDocument(IReadOnlyList<PrintPreviewPage> pages)
+    internal static PrinterCompatibilityResult EvaluatePrinterCompatibility(
+        PhysicalPageLayout layout,
+        PrinterCapabilitySnapshot? capabilities)
     {
-        var document = new FixedDocument();
-        var firstPage = pages.First();
-        document.DocumentPaginator.PageSize = new Size(firstPage.PageWidthDip, firstPage.PageHeightDip);
-
-        foreach (var page in pages)
+        if (capabilities is null)
         {
-            var fixedPage = new FixedPage
-            {
-                Width = page.PageWidthDip,
-                Height = page.PageHeightDip,
-                Background = Brushes.White
-            };
-
-            var image = new Image
-            {
-                Source = page.Image,
-                Width = page.PageWidthDip,
-                Height = page.PageHeightDip,
-                Stretch = Stretch.Fill
-            };
-
-            FixedPage.SetLeft(image, 0);
-            FixedPage.SetTop(image, 0);
-            fixedPage.Children.Add(image);
-
-            var content = new PageContent();
-            ((IAddChild)content).AddChild(fixedPage);
-            document.Pages.Add(content);
+            return PrinterCompatibilityResult.Unknown(
+                "Printer capabilities could not be read. The application will keep exact 85 mm × 55 mm card geometry, but the printer driver may still apply scaling.");
         }
 
-        return document;
+        if (capabilities.MediaSizes.Count > 0 &&
+            !capabilities.MediaSizes.Any(media => PageSizeMatches(layout, media)))
+        {
+            return PrinterCompatibilityResult.Incompatible(
+                $"The selected printer does not report support for {layout.PaperName} at " +
+                $"{layout.PageWidthMillimeters:0.##} mm × {layout.PageHeightMillimeters:0.##} mm. " +
+                "Choose a supported paper size or orientation. Cards were not scaled or sent.");
+        }
+
+        var imageable = capabilities.ImageableArea;
+        if (imageable is null)
+        {
+            return PrinterCompatibilityResult.Unknown(
+                "The printer did not report its non-printable margins. Exact card geometry is preserved, but verify the calibration sheet because the driver may clip or scale output.");
+        }
+
+        var originX = PhysicalUnitConverter.DipsToMillimeters(imageable.OriginXDip);
+        var originY = PhysicalUnitConverter.DipsToMillimeters(imageable.OriginYDip);
+        var right = originX + PhysicalUnitConverter.DipsToMillimeters(imageable.ExtentWidthDip);
+        var bottom = originY + PhysicalUnitConverter.DipsToMillimeters(imageable.ExtentHeightDip);
+        var tolerance = PrinterGeometryToleranceMillimeters;
+        var outside = layout.Cards.FirstOrDefault(card =>
+            card.Bounds.XMillimeters < originX - tolerance ||
+            card.Bounds.YMillimeters < originY - tolerance ||
+            card.Bounds.RightMillimeters > right + tolerance ||
+            card.Bounds.BottomMillimeters > bottom + tolerance);
+        if (outside is not null)
+        {
+            return PrinterCompatibilityResult.Incompatible(
+                "The selected printer's imageable area cannot contain this layout at the exact 85 mm × 55 mm card size. " +
+                "Choose another paper orientation, reduce IDs per page or spacing, or use a printer with smaller hard margins. Cards were not scaled or sent.");
+        }
+
+        return PrinterCompatibilityResult.Compatible();
     }
 
-    private sealed class OnDemandPagePaginator : DocumentPaginator
+    private static void ApplyExactPageTicket(PrintTicket ticket, PhysicalPageLayout layout)
     {
-        private readonly int _pageCount;
-        private readonly Func<int, PrintPreviewPage> _pageFactory;
-        private Size _pageSize;
+        var landscape = string.Equals(
+            layout.PaperOrientation,
+            PrintLayoutService.PaperLandscape,
+            StringComparison.OrdinalIgnoreCase);
+        var mediaWidthDip = landscape ? layout.PageHeightDip : layout.PageWidthDip;
+        var mediaHeightDip = landscape ? layout.PageWidthDip : layout.PageHeightDip;
+        ticket.PageMediaSize = new PageMediaSize(mediaWidthDip, mediaHeightDip);
+        ticket.PageOrientation = landscape
+            ? PageOrientation.Landscape
+            : PageOrientation.Portrait;
+        ticket.PageScalingFactor = 100;
+        ticket.OutputQuality = OutputQuality.High;
+    }
 
-        public OnDemandPagePaginator(int pageCount, double pageWidthDip, double pageHeightDip, Func<int, PrintPreviewPage> pageFactory)
+    private static PrinterCapabilitySnapshot? TryReadCapabilities(PrintQueue? queue, PrintTicket? ticket)
+    {
+        if (queue is null)
         {
-            _pageCount = pageCount;
-            _pageFactory = pageFactory;
-            _pageSize = new Size(pageWidthDip, pageHeightDip);
+            return null;
         }
 
-        public override bool IsPageCountValid => true;
-        public override int PageCount => _pageCount;
-        public override IDocumentPaginatorSource? Source => null;
-
-        public override Size PageSize
+        try
         {
-            get => _pageSize;
-            set => _pageSize = value;
+            var capabilities = queue.GetPrintCapabilities(ticket);
+            var media = capabilities.PageMediaSizeCapability
+                .Where(size => size.Width.HasValue && size.Height.HasValue)
+                .Select(size => new PrinterMediaSize(size.Width!.Value, size.Height!.Value))
+                .ToArray();
+            var area = capabilities.PageImageableArea is null
+                ? null
+                : new PrinterImageableArea(
+                    capabilities.PageImageableArea.OriginWidth,
+                    capabilities.PageImageableArea.OriginHeight,
+                    capabilities.PageImageableArea.ExtentWidth,
+                    capabilities.PageImageableArea.ExtentHeight);
+            return new PrinterCapabilitySnapshot(media, area);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool PageSizeMatches(PhysicalPageLayout layout, PrinterMediaSize media)
+    {
+        var mediaWidth = PhysicalUnitConverter.DipsToMillimeters(media.WidthDip);
+        var mediaHeight = PhysicalUnitConverter.DipsToMillimeters(media.HeightDip);
+        var tolerance = PrinterGeometryToleranceMillimeters;
+        var direct = Math.Abs(mediaWidth - layout.PageWidthMillimeters) <= tolerance &&
+                     Math.Abs(mediaHeight - layout.PageHeightMillimeters) <= tolerance;
+        var landscapeMedia = string.Equals(
+                                 layout.PaperOrientation,
+                                 PrintLayoutService.PaperLandscape,
+                                 StringComparison.OrdinalIgnoreCase) &&
+                             Math.Abs(mediaWidth - layout.PageHeightMillimeters) <= tolerance &&
+                             Math.Abs(mediaHeight - layout.PageWidthMillimeters) <= tolerance;
+        return direct || landscapeMedia;
+    }
+}
+
+internal sealed class OnDemandPrintPaginator : DocumentPaginator
+{
+    private readonly int _pageCount;
+    private readonly Func<int, DocumentPage> _pageFactory;
+    private Size _pageSize;
+    private int _activePageRenders;
+    private int _peakConcurrentPageRenders;
+
+    public OnDemandPrintPaginator(
+        int pageCount,
+        double pageWidthDip,
+        double pageHeightDip,
+        Func<int, DocumentPage> pageFactory)
+    {
+        _pageCount = pageCount;
+        _pageFactory = pageFactory;
+        _pageSize = new Size(pageWidthDip, pageHeightDip);
+    }
+
+    public override bool IsPageCountValid => true;
+    public override int PageCount => _pageCount;
+    public override IDocumentPaginatorSource? Source => null;
+    public int RetainedPageCount => 0;
+    public int PeakConcurrentPageRenders => Volatile.Read(ref _peakConcurrentPageRenders);
+
+    public override Size PageSize
+    {
+        get => _pageSize;
+        set => _pageSize = value;
+    }
+
+    public override DocumentPage GetPage(int pageNumber)
+    {
+        if (pageNumber < 0 || pageNumber >= _pageCount)
+        {
+            return DocumentPage.Missing;
         }
 
-        public override DocumentPage GetPage(int pageNumber)
+        var active = Interlocked.Increment(ref _activePageRenders);
+        UpdatePeak(active);
+        try
         {
-            if (pageNumber < 0 || pageNumber >= _pageCount)
+            return _pageFactory(pageNumber);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activePageRenders);
+        }
+    }
+
+    private void UpdatePeak(int active)
+    {
+        while (true)
+        {
+            var peak = Volatile.Read(ref _peakConcurrentPageRenders);
+            if (active <= peak || Interlocked.CompareExchange(ref _peakConcurrentPageRenders, active, peak) == peak)
             {
-                return DocumentPage.Missing;
+                return;
             }
-
-            var page = _pageFactory(pageNumber);
-            var fixedPage = new FixedPage
-            {
-                Width = page.PageWidthDip,
-                Height = page.PageHeightDip,
-                Background = Brushes.White
-            };
-            fixedPage.Children.Add(new Image
-            {
-                Source = page.Image,
-                Width = page.PageWidthDip,
-                Height = page.PageHeightDip,
-                Stretch = Stretch.Fill
-            });
-            fixedPage.Measure(_pageSize);
-            fixedPage.Arrange(new Rect(_pageSize));
-            fixedPage.UpdateLayout();
-            return new DocumentPage(fixedPage, _pageSize, new Rect(_pageSize), new Rect(_pageSize));
         }
     }
 }
