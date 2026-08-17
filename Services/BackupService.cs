@@ -506,12 +506,7 @@ public static class BackupService
     {
         using var source = DatabaseService.CreateConnection();
         source.Open();
-        var connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = destinationPath,
-            ForeignKeys = true
-        }.ToString();
-        using var destination = new SqliteConnection(connectionString);
+        using var destination = DatabaseService.CreateSnapshotDestinationConnection(destinationPath);
         destination.Open();
         source.BackupDatabase(destination);
         SqliteConnection.ClearAllPools();

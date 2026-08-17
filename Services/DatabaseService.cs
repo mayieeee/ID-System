@@ -11,6 +11,11 @@ public static class DatabaseService
 
     public const int LatestSchemaVersion = 4;
 
+    // F13 measurements found no practical contention in the guarded desktop workflows.
+    // Keep DELETE mode, tolerate brief lock overlap for three seconds, and do not retry commands.
+    public const int BusyTimeoutSeconds = 3;
+    public const string JournalMode = "delete";
+
     public static string DatabaseDirectory =>
         _databaseDirectoryOverride ??
         Environment.GetEnvironmentVariable("SCHOOL_ID_SYSTEM_DATA_DIR") ??
@@ -18,11 +23,7 @@ public static class DatabaseService
 
     public static string DatabasePath => Path.Combine(DatabaseDirectory, "school_id_system.db");
 
-    public static string ConnectionString => new SqliteConnectionStringBuilder
-    {
-        DataSource = DatabasePath,
-        ForeignKeys = true
-    }.ToString();
+    public static string ConnectionString => BuildConnectionString(DatabasePath, SqliteOpenMode.ReadWriteCreate, pooling: true);
 
     public static void UseDatabaseDirectoryForTests(string databaseDirectory)
     {
@@ -46,6 +47,7 @@ public static class DatabaseService
 
         try
         {
+            ApplyLiveJournalMode(connection);
             using var transaction = connection.BeginTransaction();
             CreateTables(connection, transaction);
             RunMigrations(connection, transaction);
@@ -71,6 +73,16 @@ public static class DatabaseService
             "DOTNET_CURRENT",
             (left, right) => StringComparer.CurrentCulture.Compare(left, right));
         return connection;
+    }
+
+    internal static SqliteConnection CreateValidationConnection(string databasePath)
+    {
+        return new SqliteConnection(BuildConnectionString(databasePath, SqliteOpenMode.ReadOnly, pooling: false));
+    }
+
+    internal static SqliteConnection CreateSnapshotDestinationConnection(string databasePath)
+    {
+        return new SqliteConnection(BuildConnectionString(databasePath, SqliteOpenMode.ReadWriteCreate, pooling: false));
     }
 
     public static string GetDatabaseStatusMessage()
@@ -400,13 +412,7 @@ public static class DatabaseService
 
     public static bool IntegrityCheck(string? databasePath = null)
     {
-        var connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = databasePath ?? DatabasePath,
-            ForeignKeys = true
-        }.ToString();
-
-        using var connection = new SqliteConnection(connectionString);
+        using var connection = CreateValidationConnection(databasePath ?? DatabasePath);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA integrity_check;";
@@ -428,13 +434,7 @@ public static class DatabaseService
             "AuditLogs"
         };
 
-        var connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = databasePath ?? DatabasePath,
-            ForeignKeys = true
-        }.ToString();
-
-        using var connection = new SqliteConnection(connectionString);
+        using var connection = CreateValidationConnection(databasePath ?? DatabasePath);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
@@ -445,6 +445,30 @@ public static class DatabaseService
         }
 
         return requiredTables.Count == 0;
+    }
+
+    private static string BuildConnectionString(string databasePath, SqliteOpenMode mode, bool pooling)
+    {
+        return new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath,
+            ForeignKeys = true,
+            DefaultTimeout = BusyTimeoutSeconds,
+            Mode = mode,
+            Pooling = pooling
+        }.ToString();
+    }
+
+    private static void ApplyLiveJournalMode(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode=DELETE;";
+        var actualMode = Convert.ToString(command.ExecuteScalar());
+        if (!string.Equals(actualMode, JournalMode, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"The database journal mode could not be set to the required '{JournalMode}' policy. SQLite reported '{actualMode ?? "unknown"}'.");
+        }
     }
 
     private static void RunMigrations(SqliteConnection connection, SqliteTransaction transaction)
