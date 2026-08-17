@@ -4,18 +4,16 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     </UserControl.Resources>
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <Border Grid.Row="1"
-                Style="{StaticResource CardBorder}"
-                Width="520"
-                HorizontalAlignment="Center"
-                Padding="34">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
+        <Grid MinHeight="{Binding RelativeSource={RelativeSource AncestorType=ScrollViewer}, Path=ViewportHeight}">
+        <Border Style="{StaticResource CardBorder}"
+                MaxWidth="520"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center"
+                Margin="0,16"
+                Padding="28">
             <StackPanel>
                 <TextBlock Text="{Binding Title}"
                            Style="{StaticResource PageTitleText}" />
@@ -69,5 +67,6 @@
                         Command="{Binding SignInCommand}" />
             </StackPanel>
         </Border>
-    </Grid>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

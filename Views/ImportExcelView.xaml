@@ -26,8 +26,7 @@
 
                 <StackPanel>
                     <TextBlock Text="Excel File Selection"
-                               FontSize="20"
-                               FontWeight="SemiBold"
+                               Style="{StaticResource SectionTitleStyle}"
                                Margin="0,0,0,8" />
                     <TextBlock Text="{Binding SelectedFilesText}"
                                FontSize="15"
@@ -87,8 +86,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Import Preview"
-                               FontSize="20"
-                               FontWeight="SemiBold"
+                               Style="{StaticResource SectionTitleStyle}"
                                Margin="0,0,0,12" />
                     <DataGrid Grid.Row="1"
                               ItemsSource="{Binding PreviewRows}"
@@ -130,8 +128,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Invalid Rows / Errors"
-                               FontSize="20"
-                               FontWeight="SemiBold"
+                               Style="{StaticResource SectionTitleStyle}"
                                Margin="0,0,0,12" />
                     <DataGrid Grid.Row="1"
                               ItemsSource="{Binding ErrorRows}"
@@ -174,7 +171,7 @@
                              Margin="0,8,0,0"
                              Minimum="0"
                              Maximum="100"
-                             Value="{Binding ProgressValue}"
+                             Value="{Binding ProgressValue, Mode=OneWay}"
                              Visibility="{Binding IsImportBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
             </Grid>
         </Border>

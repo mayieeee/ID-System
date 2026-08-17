@@ -12,16 +12,13 @@
         Background="Transparent"
         ShowInTaskbar="False"
         KeyDown="Window_KeyDown">
-    <Border Background="White"
-            BorderBrush="{StaticResource BorderSoftBrush}"
-            BorderThickness="1"
-            CornerRadius="14"
+    <Border Style="{StaticResource DialogSurfaceStyle}"
             Padding="0">
         <Border.Effect>
             <DropShadowEffect BlurRadius="22"
                               ShadowDepth="4"
                               Opacity="0.18"
-                              Color="#172033" />
+                              Color="{StaticResource ColorTextPrimary}" />
         </Border.Effect>
 
         <Grid>
@@ -32,10 +29,10 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0"
-                    Background="#F8FBFF"
-                    BorderBrush="{StaticResource BorderSoftBrush}"
+                    Background="{StaticResource SurfaceSecondaryBrush}"
+                    BorderBrush="{StaticResource DividerBrush}"
                     BorderThickness="0,0,0,1"
-                    CornerRadius="14,14,0,0"
+                    CornerRadius="9,9,0,0"
                     Padding="24,20">
                 <TextBlock Text="{Binding DialogTitle}"
                            FontSize="21"
@@ -78,69 +75,27 @@
             </Grid>
 
             <Border Grid.Row="2"
-                    Background="#F8FBFF"
-                    BorderBrush="{StaticResource BorderSoftBrush}"
+                    Background="{StaticResource SurfaceSecondaryBrush}"
+                    BorderBrush="{StaticResource DividerBrush}"
                     BorderThickness="0,1,0,0"
-                    CornerRadius="0,0,14,14"
+                    CornerRadius="0,0,9,9"
                     Padding="24,16">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="CancelButton"
                             Content="{Binding CancelButtonText}"
+                            Style="{StaticResource SecondaryButtonStyle}"
                             MinWidth="96"
-                            MinHeight="40"
-                            Padding="16,8"
                             Margin="0,0,10,0"
-                            Background="White"
-                            Foreground="{StaticResource TextPrimaryBrush}"
-                            BorderBrush="{StaticResource BorderSoftBrush}"
-                            BorderThickness="1"
-                            Cursor="Hand"
                             Click="CancelButton_Click"
-                            IsCancel="True">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}"
-                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                        CornerRadius="8"
-                                        Padding="{TemplateBinding Padding}">
-                                    <ContentPresenter HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center" />
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#F1F5F9" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
+                            IsCancel="True" />
 
                     <Button x:Name="ConfirmButton"
                             Content="{Binding ConfirmButtonText}"
+                            Style="{StaticResource PrimaryButtonStyle}"
                             MinWidth="96"
-                            MinHeight="40"
-                            Padding="16,8"
                             Background="{Binding ConfirmButtonBrush}"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"
-                            Click="ConfirmButton_Click">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}"
-                                        CornerRadius="8"
-                                        Padding="{TemplateBinding Padding}">
-                                    <ContentPresenter HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center" />
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
+                            BorderBrush="{Binding ConfirmButtonBrush}"
+                            Click="ConfirmButton_Click" />
                 </StackPanel>
             </Border>
         </Grid>

@@ -80,7 +80,7 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel>
-                        <TextBlock Text="Saved Templates" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock Text="Saved Templates" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6" />
                         <TextBlock Text="Select a template, preview it, edit field positions, or set it as the default for printing."
                                    Foreground="{StaticResource TextMutedBrush}"
                                    FontSize="14"
@@ -115,13 +115,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Border BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" Background="#F8FAFC" Margin="0,0,3,0">
+                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="{StaticResource SurfaceSecondaryBrush}" Margin="0,0,3,0">
                                                 <controls:PhotoPreviewControl ImagePath="{Binding ResolvedFrontImagePath}"
                                                                               DecodePixelWidth="160"
                                                                               Height="58"
                                                                               PlaceholderText="Missing" />
                                             </Border>
-                                            <Border Grid.Column="1" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" Background="#F8FAFC" Margin="3,0,0,0">
+                                            <Border Grid.Column="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="{StaticResource SurfaceSecondaryBrush}" Margin="3,0,0,0">
                                                 <controls:PhotoPreviewControl ImagePath="{Binding ResolvedBackImagePath}"
                                                                               DecodePixelWidth="160"
                                                                               Height="58"
@@ -135,8 +135,8 @@
                                                 <Border Background="{StaticResource SchoolBlueLightBrush}" CornerRadius="10" Padding="8,3" Margin="0,0,6,0">
                                                     <TextBlock Text="{Binding DefaultLabel}" FontSize="12" Foreground="{StaticResource SchoolBlueDarkBrush}" />
                                                 </Border>
-                                                <Border Background="#ECFDF5" CornerRadius="10" Padding="8,3">
-                                                    <TextBlock Text="{Binding ActiveLabel}" FontSize="12" Foreground="#166534" />
+                                                <Border Style="{StaticResource SuccessBadgeStyle}">
+                                                    <TextBlock Text="{Binding ActiveLabel}" FontSize="12" Foreground="{StaticResource SuccessBrush}" />
                                                 </Border>
                                             </WrapPanel>
                                         </StackPanel>
@@ -160,7 +160,7 @@
                                 Command="{Binding SetDefaultCommand}"
                                 Margin="0,0,8,8" />
                         <Button Content="Delete Template"
-                                Style="{StaticResource SecondaryButton}"
+                                Style="{StaticResource DangerButton}"
                                 Command="{Binding ArchiveTemplateCommand}"
                                 Margin="0,0,8,8" />
                         <Button Content="Validate Layout File"
@@ -175,7 +175,7 @@
             <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="18">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <TextBlock Text="Sample Preview" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="Sample Preview" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,4" />
                         <TextBlock Text="This preview uses sample student data only. ID Preview and Printing uses real selected student records."
                                    Foreground="{StaticResource TextMutedBrush}"
                                    FontSize="14"
@@ -225,7 +225,7 @@
 
             <Border Style="{StaticResource CardBorder}" Margin="0,0,18,0" Padding="22">
                 <StackPanel>
-                    <TextBlock Text="Add Template" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <TextBlock Text="Add Template" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6" />
                     <TextBlock Text="Start with blank front and back template images. The system creates empty layout files, then you can place fields visually."
                                Foreground="{StaticResource TextMutedBrush}"
                                FontSize="14"
@@ -282,7 +282,7 @@
 
             <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="22">
                 <StackPanel>
-                    <TextBlock Text="Simple Version 1 Workflow" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                    <TextBlock Text="Simple Version 1 Workflow" Style="{StaticResource SectionTitleStyle}" />
                     <TextBlock Text="1. Enter a template name." FontSize="16" Margin="0,0,0,10" />
                     <TextBlock Text="2. Select blank front and back template images." FontSize="16" Margin="0,0,0,10" />
                     <TextBlock Text="3. Save the template. The system creates layout JSON files for you." FontSize="16" Margin="0,0,0,10" />

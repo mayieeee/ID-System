@@ -1,0 +1,97 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <Color x:Key="ColorPrimary">#1F5A96</Color>
+    <Color x:Key="ColorPrimaryHover">#184A7D</Color>
+    <Color x:Key="ColorPrimaryPressed">#123B65</Color>
+    <Color x:Key="ColorPrimarySoft">#E8F1FA</Color>
+    <Color x:Key="ColorAccent">#E5B43B</Color>
+    <Color x:Key="ColorBackground">#F3F6FA</Color>
+    <Color x:Key="ColorSurface">#FFFFFF</Color>
+    <Color x:Key="ColorSurfaceSecondary">#F8FAFC</Color>
+    <Color x:Key="ColorSurfaceHover">#EEF3F8</Color>
+    <Color x:Key="ColorSurfaceSelected">#E4EFF9</Color>
+    <Color x:Key="ColorTextPrimary">#18212F</Color>
+    <Color x:Key="ColorTextSecondary">#4D5B6B</Color>
+    <Color x:Key="ColorTextMuted">#6B7888</Color>
+    <Color x:Key="ColorTextDisabled">#98A3B1</Color>
+    <Color x:Key="ColorBorder">#D5DEE8</Color>
+    <Color x:Key="ColorDivider">#E7ECF2</Color>
+    <Color x:Key="ColorFocus">#70A9DC</Color>
+    <Color x:Key="ColorSuccess">#177245</Color>
+    <Color x:Key="ColorSuccessSurface">#EAF7F0</Color>
+    <Color x:Key="ColorWarning">#A85A13</Color>
+    <Color x:Key="ColorWarningSurface">#FFF4E5</Color>
+    <Color x:Key="ColorDanger">#B42318</Color>
+    <Color x:Key="ColorDangerHover">#912018</Color>
+    <Color x:Key="ColorDangerSurface">#FDEDEC</Color>
+    <Color x:Key="ColorInfo">#2563A8</Color>
+    <Color x:Key="ColorInfoSurface">#EAF2FB</Color>
+    <Color x:Key="ColorNeutralSurface">#EEF2F6</Color>
+    <Color x:Key="ColorMediaCanvas">#111827</Color>
+    <Color x:Key="ColorMediaOverlay">#22000000</Color>
+    <Color x:Key="ColorEditorSelection">#66D6E7F7</Color>
+    <Color x:Key="ColorEditorSelectionActive">#88BFD9F1</Color>
+    <Color x:Key="ColorNavigationBackground">#143A61</Color>
+    <Color x:Key="ColorNavigationHover">#1D4B77</Color>
+    <Color x:Key="ColorNavigationSelected">#285D8F</Color>
+    <Color x:Key="ColorNavigationText">#E6EEF7</Color>
+    <Color x:Key="ColorNavigationTextMuted">#B8C9DA</Color>
+
+    <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource ColorPrimary}" />
+    <SolidColorBrush x:Key="PrimaryHoverBrush" Color="{StaticResource ColorPrimaryHover}" />
+    <SolidColorBrush x:Key="PrimaryPressedBrush" Color="{StaticResource ColorPrimaryPressed}" />
+    <SolidColorBrush x:Key="PrimarySoftBrush" Color="{StaticResource ColorPrimarySoft}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource ColorAccent}" />
+    <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource ColorBackground}" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource ColorSurface}" />
+    <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="{StaticResource ColorSurfaceSecondary}" />
+    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="{StaticResource ColorSurfaceHover}" />
+    <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="{StaticResource ColorSurfaceSelected}" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource ColorTextPrimary}" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource ColorTextSecondary}" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource ColorTextMuted}" />
+    <SolidColorBrush x:Key="TextDisabledBrush" Color="{StaticResource ColorTextDisabled}" />
+    <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource ColorBorder}" />
+    <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource ColorDivider}" />
+    <SolidColorBrush x:Key="FocusBrush" Color="{StaticResource ColorFocus}" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource ColorSuccess}" />
+    <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="{StaticResource ColorSuccessSurface}" />
+    <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource ColorWarning}" />
+    <SolidColorBrush x:Key="WarningSurfaceBrush" Color="{StaticResource ColorWarningSurface}" />
+    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource ColorDanger}" />
+    <SolidColorBrush x:Key="DangerHoverBrush" Color="{StaticResource ColorDangerHover}" />
+    <SolidColorBrush x:Key="DangerSurfaceBrush" Color="{StaticResource ColorDangerSurface}" />
+    <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource ColorInfo}" />
+    <SolidColorBrush x:Key="InfoSurfaceBrush" Color="{StaticResource ColorInfoSurface}" />
+    <SolidColorBrush x:Key="NeutralSurfaceBrush" Color="{StaticResource ColorNeutralSurface}" />
+    <SolidColorBrush x:Key="MediaCanvasBrush" Color="{StaticResource ColorMediaCanvas}" />
+    <SolidColorBrush x:Key="MediaOverlayBrush" Color="{StaticResource ColorMediaOverlay}" />
+    <SolidColorBrush x:Key="EditorSelectionBrush" Color="{StaticResource ColorEditorSelection}" />
+    <SolidColorBrush x:Key="EditorSelectionActiveBrush" Color="{StaticResource ColorEditorSelectionActive}" />
+    <SolidColorBrush x:Key="NavigationBackgroundBrush" Color="{StaticResource ColorNavigationBackground}" />
+    <SolidColorBrush x:Key="NavigationHoverBrush" Color="{StaticResource ColorNavigationHover}" />
+    <SolidColorBrush x:Key="NavigationSelectedBrush" Color="{StaticResource ColorNavigationSelected}" />
+    <SolidColorBrush x:Key="NavigationTextBrush" Color="{StaticResource ColorNavigationText}" />
+    <SolidColorBrush x:Key="NavigationTextMutedBrush" Color="{StaticResource ColorNavigationTextMuted}" />
+
+    <SolidColorBrush x:Key="SchoolBlueBrush" Color="{StaticResource ColorPrimary}" />
+    <SolidColorBrush x:Key="SchoolBlueDarkBrush" Color="{StaticResource ColorPrimaryPressed}" />
+    <SolidColorBrush x:Key="SchoolBlueLightBrush" Color="{StaticResource ColorPrimarySoft}" />
+    <SolidColorBrush x:Key="PageBackgroundBrush" Color="{StaticResource ColorBackground}" />
+    <SolidColorBrush x:Key="BorderSoftBrush" Color="{StaticResource ColorBorder}" />
+
+    <sys:Double x:Key="SpacingXS">4</sys:Double>
+    <sys:Double x:Key="SpacingS">8</sys:Double>
+    <sys:Double x:Key="SpacingM">12</sys:Double>
+    <sys:Double x:Key="SpacingL">16</sys:Double>
+    <sys:Double x:Key="SpacingXL">24</sys:Double>
+    <sys:Double x:Key="SpacingXXL">32</sys:Double>
+    <sys:Double x:Key="ControlHeight">40</sys:Double>
+    <Thickness x:Key="PagePadding">28</Thickness>
+    <Thickness x:Key="CardPadding">20</Thickness>
+    <Thickness x:Key="ControlPadding">12,8</Thickness>
+    <CornerRadius x:Key="RadiusSmall">5</CornerRadius>
+    <CornerRadius x:Key="RadiusControl">6</CornerRadius>
+    <CornerRadius x:Key="RadiusCard">9</CornerRadius>
+</ResourceDictionary>

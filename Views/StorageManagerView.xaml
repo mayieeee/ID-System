@@ -46,7 +46,7 @@
 
                     <Border Style="{StaticResource CardBorder}" Padding="20" Margin="0,0,10,0">
                         <StackPanel>
-                            <TextBlock Text="Storage Usage" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <TextBlock Text="Storage Usage" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6" />
                             <TextBlock Text="{Binding TotalUsedText, StringFormat=Total system storage used: {0}}"
                                        Foreground="{StaticResource SchoolBlueDarkBrush}"
                                        FontSize="18"
@@ -76,7 +76,7 @@
 
                     <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="20" Margin="10,0,0,0">
                         <StackPanel>
-                            <TextBlock Text="Where is my data stored?" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="Where is my data stored?" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
                             <TextBlock Text="The system stores student records in a local SQLite database. Photos, signatures, templates, and backups are stored in local folders. The database stores records and file paths, while the folders store the actual image and template files."
                                        TextWrapping="Wrap"
                                        Foreground="{StaticResource TextMutedBrush}"
@@ -119,7 +119,7 @@
 
                     <Border Style="{StaticResource CardBorder}" Padding="20" Margin="0,0,10,0">
                         <StackPanel>
-                            <TextBlock Text="Safe Cleanup" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="Safe Cleanup" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
                             <TextBlock Text="These cleanup actions do not delete the database, templates, original photos, or processed photos unless you intentionally purge a selected school year."
                                        TextWrapping="Wrap"
                                        Foreground="{StaticResource TextMutedBrush}"
@@ -127,7 +127,7 @@
                                        Margin="0,0,0,16" />
 
                             <Button Content="Empty Deleted Photos"
-                                    Style="{StaticResource SecondaryButton}"
+                                    Style="{StaticResource DangerButton}"
                                     Command="{Binding EmptyDeletedPhotosCommand}"
                                     Margin="0,0,0,10" />
                             <Button Content="Clear Preview Cache"
@@ -143,7 +143,7 @@
                                          Padding="8"
                                          Margin="0,0,8,0" />
                                 <Button Content="Delete Old Backups"
-                                        Style="{StaticResource SecondaryButton}"
+                                        Style="{StaticResource DangerButton}"
                                         Command="{Binding DeleteOldBackupsCommand}" />
                             </StackPanel>
                         </StackPanel>
@@ -151,7 +151,7 @@
 
                     <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="20" Margin="10,0,0,0">
                         <StackPanel>
-                            <TextBlock Text="Manage Backups" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="Manage Backups" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
                             <TextBlock Text="{Binding BackupReminderStatus}"
                                        Foreground="{StaticResource TextMutedBrush}"
                                        TextWrapping="Wrap"
@@ -191,7 +191,7 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                             <Button Content="Delete Selected Backup"
-                                    Style="{StaticResource SecondaryButton}"
+                                    Style="{StaticResource DangerButton}"
                                     Command="{Binding DeleteSelectedBackupCommand}"
                                     HorizontalAlignment="Left"
                                     Margin="0,12,0,0" />
@@ -207,7 +207,7 @@
 
                     <Border Style="{StaticResource CardBorder}" Padding="20" Margin="0,0,10,0">
                         <StackPanel>
-                            <TextBlock Text="Purge Old School Year" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="Purge Old School Year" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
                             <TextBlock Text="The system creates and verifies a safety backup automatically. Linked files are prepared for recovery before records are removed."
                                        TextWrapping="Wrap"
                                        Foreground="{StaticResource TextMutedBrush}"
@@ -236,7 +236,7 @@
                                         Command="{Binding CreateBackupFirstCommand}"
                                         Margin="0,0,8,8" />
                                 <Button Content="Purge Selected School Year"
-                                        Style="{StaticResource PrimaryButton}"
+                                        Style="{StaticResource DangerButton}"
                                         Command="{Binding PurgeSchoolYearCommand}"
                                         Margin="0,0,8,8" />
                             </WrapPanel>
@@ -245,7 +245,7 @@
 
                     <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="20" Margin="10,0,0,0">
                         <StackPanel>
-                            <TextBlock Text="App Information" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="App Information" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
                             <TextBlock Text="App name: School ID Management and Printing System" Margin="0,0,0,6" />
                             <TextBlock Text="Version: 1.1" Margin="0,0,0,6" />
                             <TextBlock Text="{Binding BuildType, StringFormat=Build type: {0}}" Margin="0,0,0,6" />

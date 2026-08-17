@@ -30,14 +30,14 @@
         </Style>
 
         <Style x:Key="FieldBoxBorder" TargetType="Border">
-            <Setter Property="Background" Value="#66DBEAFE" />
+            <Setter Property="Background" Value="{StaticResource EditorSelectionBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource SchoolBlueBrush}" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="4" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter Property="Background" Value="#88BFDBFE" />
-                    <Setter Property="BorderBrush" Value="#F59E0B" />
+                    <Setter Property="Background" Value="{StaticResource EditorSelectionActiveBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                     <Setter Property="BorderThickness" Value="3" />
                 </DataTrigger>
             </Style.Triggers>
@@ -147,7 +147,7 @@
                     <ScrollViewer Grid.Row="1"
                                   HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Auto"
-                                  Background="#EEF4FF">
+                                  Background="{StaticResource PrimarySoftBrush}">
                         <Grid Width="{Binding ImagePixelWidth}"
                               Height="{Binding ImagePixelHeight}"
                               Background="White">
@@ -190,7 +190,7 @@
                                                            TextTrimming="CharacterEllipsis" />
                                                 <Border Width="15"
                                                         Height="15"
-                                                        Background="#F59E0B"
+                                                        Background="{StaticResource AccentBrush}"
                                                         BorderBrush="White"
                                                         BorderThickness="1"
                                                         HorizontalAlignment="Right"
@@ -212,7 +212,7 @@
             <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="0" Padding="18">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <TextBlock Text="Fields" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10" />
+                        <TextBlock Text="Fields" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -241,7 +241,7 @@
                                     Command="{Binding DuplicateFieldCommand}"
                                     Margin="0,0,8,8" />
                             <Button Content="Delete"
-                                    Style="{StaticResource SecondaryButton}"
+                                    Style="{StaticResource DangerButton}"
                                     Command="{Binding DeleteFieldCommand}"
                                     Margin="0,0,8,8" />
                         </WrapPanel>

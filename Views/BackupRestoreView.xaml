@@ -16,7 +16,11 @@
                        Style="{StaticResource PageSubtitleText}" />
         </StackPanel>
 
-        <Grid Grid.Row="1">
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      HorizontalContentAlignment="Stretch">
+        <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
@@ -24,7 +28,7 @@
 
             <Border Style="{StaticResource CardBorder}" Margin="0,0,16,0">
                 <StackPanel>
-                    <TextBlock Text="Create Manual Backup" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    <TextBlock Text="Create Manual Backup" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
                     <TextBlock Text="Backup includes the SQLite database, original photos, processed photos, signatures, templates, and JSON layouts."
                                Foreground="{StaticResource TextMutedBrush}"
                                FontSize="15"
@@ -51,7 +55,7 @@
                             Command="{Binding CreateBackupCommand}"
                             Margin="0,0,0,18" />
 
-                    <Border Background="#EEF6FF" CornerRadius="8" Padding="14">
+                    <Border Background="{StaticResource InfoSurfaceBrush}" CornerRadius="{StaticResource RadiusControl}" Padding="14">
                         <StackPanel>
                             <TextBlock Text="Backup Reminder" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />
                             <TextBlock Text="{Binding LastBackupDateText, StringFormat=Last Backup: {0}}"
@@ -86,7 +90,7 @@
 
             <Border Grid.Column="1" Style="{StaticResource CardBorder}">
                 <StackPanel>
-                    <TextBlock Text="Restore From Backup" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    <TextBlock Text="Restore From Backup" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
                     <TextBlock Text="Restore replaces the current local database and managed files with the selected backup."
                                Foreground="{StaticResource TextMutedBrush}"
                                FontSize="15"
@@ -113,19 +117,20 @@
                             Command="{Binding ValidateRestoreFileCommand}"
                             Margin="0,0,0,10" />
                     <Button Content="Restore Backup"
-                            Style="{StaticResource PrimaryButton}"
+                            Style="{StaticResource DangerButton}"
                             Command="{Binding RestoreBackupCommand}"
                             Margin="0,0,0,18" />
 
-                    <Border Background="#FFF7ED" BorderBrush="#FED7AA" BorderThickness="1" CornerRadius="8" Padding="14">
+                    <Border Background="{StaticResource WarningSurfaceBrush}" BorderBrush="{StaticResource WarningBrush}" BorderThickness="1" CornerRadius="{StaticResource RadiusControl}" Padding="14">
                         <TextBlock Text="Important: restore only from ZIP files created by this system. Current records, photos, signatures, templates, and layout files may be replaced."
-                                   Foreground="#9A3412"
+                                   Foreground="{StaticResource WarningBrush}"
                                    FontSize="15"
                                    TextWrapping="Wrap" />
                     </Border>
                 </StackPanel>
             </Border>
         </Grid>
+        </ScrollViewer>
 
         <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,16,0,0">
             <Grid>
@@ -159,18 +164,18 @@
                              Margin="0,10,0,0"
                              Minimum="0"
                              Maximum="100"
-                             Value="{Binding OperationProgress}"
+                             Value="{Binding OperationProgress, Mode=OneWay}"
                              Visibility="{Binding IsAdministrativeOperationBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
                 <Border Grid.Row="2"
                         Margin="0,10,0,0"
                         Padding="10"
                         CornerRadius="6"
-                        Background="#FEE2E2"
-                        BorderBrush="#FCA5A5"
+                        Background="{StaticResource DangerSurfaceBrush}"
+                        BorderBrush="{StaticResource DangerBrush}"
                         BorderThickness="1"
                         Visibility="{Binding IsProtectedRestoreCommit, Converter={StaticResource BoolToVisibilityConverter}}">
                     <TextBlock Text="Restoring application data. Do not close the application. Cancellation is disabled until restore or rollback finishes."
-                               Foreground="#991B1B"
+                               Foreground="{StaticResource DangerBrush}"
                                FontWeight="SemiBold"
                                TextWrapping="Wrap" />
                 </Border>

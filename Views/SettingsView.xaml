@@ -23,7 +23,7 @@
                 <StackPanel Grid.Column="0" Margin="0,0,8,0">
                     <Border Style="{StaticResource CardBorder}">
                         <StackPanel>
-                            <TextBlock Text="General" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <TextBlock Text="General" Style="{StaticResource SectionTitleStyle}" />
                             <TextBlock Text="Current School Year" FontWeight="SemiBold" />
                             <TextBox Text="{Binding CurrentSchoolYear, UpdateSourceTrigger=PropertyChanged}"
                                      FontSize="15"
@@ -48,7 +48,7 @@
 
                     <Border Style="{StaticResource CardBorder}">
                         <StackPanel>
-                            <TextBlock Text="Printing" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <TextBlock Text="Printing" Style="{StaticResource SectionTitleStyle}" />
                             <TextBlock Text="Default Printer" FontWeight="SemiBold" />
                             <ComboBox ItemsSource="{Binding Printers}"
                                       SelectedItem="{Binding DefaultPrinter}"
@@ -72,7 +72,7 @@
 
                     <Border Style="{StaticResource CardBorder}">
                         <StackPanel>
-                            <TextBlock Text="Access" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <TextBlock Text="Access" Style="{StaticResource SectionTitleStyle}" />
                             <TextBlock Text="Current Passcode" FontWeight="SemiBold" />
                             <PasswordBox x:Name="CurrentPasscodeBox"
                                          FontSize="15"
@@ -110,7 +110,7 @@
                 <StackPanel Grid.Column="1" Margin="8,0,0,0">
                     <Border Style="{StaticResource CardBorder}">
                         <StackPanel>
-                            <TextBlock Text="Backup" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <TextBlock Text="Backup" Style="{StaticResource SectionTitleStyle}" />
                             <TextBlock Text="{Binding LastBackupDate, StringFormat=Last Backup: {0}}"
                                        FontSize="15"
                                        Foreground="{StaticResource TextMutedBrush}"
@@ -153,7 +153,7 @@
                             </Grid.RowDefinitions>
 
                             <StackPanel>
-                                <TextBlock Text="Facilitators" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                <TextBlock Text="Facilitators" Style="{StaticResource SectionTitleStyle}" />
                                 <TextBlock Text="Add, edit, or remove facilitator names used by printing and records."
                                            FontSize="14"
                                            Foreground="{StaticResource TextMutedBrush}"
@@ -195,7 +195,7 @@
                                 <WrapPanel>
                                     <Button Content="Add" Style="{StaticResource PrimaryButton}" Command="{Binding AddFacilitatorCommand}" Margin="0,0,8,8" />
                                     <Button Content="Update" Style="{StaticResource SecondaryButton}" Command="{Binding UpdateFacilitatorCommand}" Margin="0,0,8,8" />
-                                    <Button Content="Remove" Style="{StaticResource SecondaryButton}" Command="{Binding RemoveFacilitatorCommand}" Margin="0,0,8,8" />
+                                    <Button Content="Remove" Style="{StaticResource DangerButton}" Command="{Binding RemoveFacilitatorCommand}" Margin="0,0,8,8" />
                                     <Button Content="Clear" Style="{StaticResource SecondaryButton}" Command="{Binding ClearFacilitatorFormCommand}" Margin="0,0,8,8" />
                                 </WrapPanel>
                             </StackPanel>

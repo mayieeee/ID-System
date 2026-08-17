@@ -43,7 +43,7 @@
             <Border Grid.Row="1"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Background="#111827"
+                    Background="{StaticResource MediaCanvasBrush}"
                     Padding="18"
                     CornerRadius="8">
                 <Grid>
@@ -51,7 +51,7 @@
                             Width="560"
                             Height="520"
                             ClipToBounds="True"
-                            Background="#E5E7EB"
+                            Background="{StaticResource NeutralSurfaceBrush}"
                             SizeChanged="ImageCanvas_SizeChanged">
                         <Image x:Name="SourceImage"
                                Width="{Binding ActualWidth, ElementName=ImageCanvas}"
@@ -75,7 +75,7 @@
                         <Rectangle x:Name="CropRectangle"
                                    Stroke="White"
                                    StrokeThickness="3"
-                                   Fill="#22000000" />
+                                   Fill="{StaticResource MediaOverlayBrush}" />
                         <Rectangle x:Name="CropInnerRectangle"
                                    Stroke="{StaticResource SchoolBlueBrush}"
                                    StrokeThickness="1"
@@ -124,7 +124,7 @@
                     <TextBlock Text="Live Preview" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
                     <Border Width="210"
                             Height="280"
-                            Background="#E5E7EB"
+                            Background="{StaticResource NeutralSurfaceBrush}"
                             BorderBrush="{StaticResource BorderSoftBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
@@ -134,7 +134,7 @@
                     </Border>
                     <TextBlock x:Name="CropWarningText"
                                FontSize="13"
-                               Foreground="#B45309"
+                               Foreground="{StaticResource WarningBrush}"
                                TextWrapping="Wrap"
                                Margin="0,0,0,14" />
 

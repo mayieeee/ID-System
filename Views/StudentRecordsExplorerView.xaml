@@ -19,6 +19,12 @@
             <Setter Property="MinHeight" Value="36" />
             <Setter Property="Margin" Value="0,0,8,8" />
         </Style>
+        <Style x:Key="SmallDangerButton" TargetType="Button" BasedOn="{StaticResource DangerButton}">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -44,8 +50,7 @@
                           Visibility="{Binding IsHome, Converter={StaticResource BoolToVisibilityConverter}}">
                 <StackPanel>
                     <TextBlock Text="Recently Opened Section Folders"
-                               FontSize="22"
-                               FontWeight="SemiBold"
+                               Style="{StaticResource SectionTitleStyle}"
                                Margin="0,0,0,14" />
                     <TextBlock Text="Recently opened sections will appear here after you open a section folder."
                                FontSize="15"
@@ -73,8 +78,7 @@
                     </ItemsControl>
 
                     <TextBlock Text="School Year Folders"
-                               FontSize="22"
-                               FontWeight="SemiBold"
+                               Style="{StaticResource SectionTitleStyle}"
                                Margin="0,18,0,14" />
                     <ItemsControl ItemsSource="{Binding SchoolYearFolders}">
                         <ItemsControl.ItemsPanel>
@@ -200,7 +204,7 @@
                           FontSize="14"
                           HeadersVisibility="Column"
                           GridLinesVisibility="Horizontal"
-                          AlternatingRowBackground="#F8FBFF"
+                          AlternatingRowBackground="{StaticResource SurfaceSecondaryBrush}"
                           SelectionMode="Single"
                           EnableRowVirtualization="True"
                           EnableColumnVirtualization="True"
@@ -350,7 +354,7 @@
                             <Button Content="Add / Replace Photo" Style="{StaticResource SmallActionButton}" Command="{Binding ReplacePhotoCommand}" />
                             <Button Content="Crop Photo" Style="{StaticResource SmallActionButton}" Command="{Binding CropPhotoCommand}" />
                             <Button Content="Remove Photo"
-                                    Style="{StaticResource SmallActionButton}"
+                                    Style="{StaticResource SmallDangerButton}"
                                     Command="{Binding RemovePhotoCommand}"
                                     IsEnabled="{Binding SelectedStudentHasPhoto}" />
                             <Button Content="Add / Replace Signature" Style="{StaticResource SmallActionButton}" Command="{Binding ReplaceSignatureCommand}" />
@@ -429,7 +433,7 @@
                         <Button Content="Save Changes" Style="{StaticResource PrimaryButton}" Command="{Binding SaveStudentCommand}" Margin="0,0,0,8" />
                         <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Command="{Binding CancelEditCommand}" Margin="0,0,0,8" />
                         <Button Content="Send to Print Preview" Style="{StaticResource SecondaryButton}" Command="{Binding SendToPrintPreviewCommand}" Margin="0,0,0,8" />
-                        <Button Content="Archive Student" Style="{StaticResource SecondaryButton}" Command="{Binding ArchiveStudentCommand}" />
+                        <Button Content="Archive Student" Style="{StaticResource DangerButton}" Command="{Binding ArchiveStudentCommand}" />
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

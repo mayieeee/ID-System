@@ -2,10 +2,10 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Border x:Name="PhotoBorder"
-            Background="White"
-            BorderBrush="{StaticResource BorderSoftBrush}"
+            Background="{StaticResource SurfaceBrush}"
+            BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="{StaticResource RadiusControl}"
             ClipToBounds="True">
         <Grid>
             <TextBlock x:Name="PlaceholderTextBlock"

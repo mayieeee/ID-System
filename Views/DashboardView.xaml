@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
         <Style x:Key="DashboardCardButton" TargetType="Button">
-            <Setter Property="Background" Value="#EFF6FF" />
+            <Setter Property="Background" Value="{StaticResource PrimarySoftBrush}" />
             <Setter Property="Foreground" Value="{StaticResource SchoolBlueDarkBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -23,7 +23,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="CardBorder" Property="Background" Value="#DBEAFE" />
+                                <Setter TargetName="CardBorder" Property="Background" Value="{StaticResource SurfaceSelectedBrush}" />
                                 <Setter TargetName="CardBorder" Property="BorderBrush" Value="{StaticResource SchoolBlueBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -39,8 +39,7 @@
                        Style="{StaticResource PageSubtitleText}" />
 
             <TextBlock Text="Main Menu"
-                       FontSize="22"
-                       FontWeight="SemiBold"
+                       Style="{StaticResource SectionTitleStyle}"
                        Margin="0,0,0,14" />
 
             <ItemsControl ItemsSource="{Binding ModuleCards}">
@@ -98,11 +97,10 @@
             </ItemsControl>
 
             <TextBlock Text="Quick Summary"
-                       FontSize="22"
-                       FontWeight="SemiBold"
+                       Style="{StaticResource SectionTitleStyle}"
                        Margin="0,10,0,14" />
 
-            <Border Background="#EEF6FF"
+            <Border Background="{StaticResource InfoSurfaceBrush}"
                     BorderBrush="{StaticResource BorderSoftBrush}"
                     BorderThickness="1"
                     CornerRadius="8"

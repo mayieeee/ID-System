@@ -8,7 +8,7 @@
         MinHeight="620"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResize">
-    <Grid Background="{StaticResource PageBackgroundBrush}" Margin="24">
+    <Grid Background="{StaticResource BackgroundBrush}" Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -23,8 +23,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="Print Preview"
-                           FontSize="26"
-                           FontWeight="SemiBold" />
+                           Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="{Binding SelectedTemplate.TemplateName, StringFormat=Template: {0}}"
                            FontSize="14"
                            Foreground="{StaticResource TextMutedBrush}"
@@ -38,10 +37,10 @@
         </Grid>
 
         <Border Grid.Row="1"
-                Background="White"
-                BorderBrush="{StaticResource BorderSoftBrush}"
+                Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="{StaticResource RadiusCard}"
                 Padding="14"
                 Margin="0,18,0,18">
             <Grid>
@@ -59,8 +58,7 @@
                                VerticalAlignment="Center"
                                Margin="0,0,12,0" />
                     <Button Content="&#xE76B;"
-                            FontFamily="Segoe MDL2 Assets"
-                            Style="{StaticResource SecondaryButton}"
+                            Style="{StaticResource IconButton}"
                             Command="{Binding PreviousPageCommand}"
                             IsEnabled="{Binding CanGoPreviousPage}"
                             ToolTip="Previous Page"
@@ -79,8 +77,7 @@
                               HorizontalContentAlignment="Center"
                               Margin="0,0,8,0" />
                     <Button Content="&#xE76C;"
-                            FontFamily="Segoe MDL2 Assets"
-                            Style="{StaticResource SecondaryButton}"
+                            Style="{StaticResource IconButton}"
                             Command="{Binding NextPageCommand}"
                             IsEnabled="{Binding CanGoNextPage}"
                             ToolTip="Next Page"
@@ -138,10 +135,10 @@
         </Border>
 
         <Border Grid.Row="2"
-                Background="White"
-                BorderBrush="{StaticResource BorderSoftBrush}"
+                Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="{StaticResource RadiusCard}"
                 Padding="16">
             <ScrollViewer x:Name="PreviewScrollViewer"
                           VerticalScrollBarVisibility="Auto"
@@ -153,8 +150,8 @@
                                FontWeight="SemiBold"
                                HorizontalAlignment="Center"
                                Margin="0,0,0,12" />
-                    <Border Background="White"
-                            BorderBrush="{StaticResource BorderSoftBrush}"
+                    <Border Background="{StaticResource SurfaceBrush}"
+                            BorderBrush="{StaticResource BorderBrush}"
                             BorderThickness="1"
                             Padding="10"
                             Cursor="Hand"

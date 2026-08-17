@@ -17,12 +17,13 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
                         <Border x:Name="TabBorder"
-                                Background="#F8FBFF"
+                                Background="{StaticResource SurfaceSecondaryBrush}"
                                 BorderBrush="{StaticResource BorderSoftBrush}"
                                 BorderThickness="1"
                                 CornerRadius="12"
                                 Padding="{TemplateBinding Padding}">
-                            <TextBlock Text="{TemplateBinding Header}"
+                            <TextBlock x:Name="HeaderText"
+                                       Text="{TemplateBinding Header}"
                                        Foreground="{TemplateBinding Foreground}"
                                        FontSize="{TemplateBinding FontSize}"
                                        FontWeight="{TemplateBinding FontWeight}"
@@ -31,14 +32,14 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="TabBorder" Property="Background" Value="#EAF2FF" />
-                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#B8CDF8" />
-                                <Setter Property="Foreground" Value="{StaticResource SchoolBlueDarkBrush}" />
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource PrimarySoftBrush}" />
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource FocusBrush}" />
+                                <Setter TargetName="HeaderText" Property="Foreground" Value="{StaticResource SchoolBlueDarkBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SchoolBlueDarkBrush}" />
                                 <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource SchoolBlueDarkBrush}" />
-                                <Setter Property="Foreground" Value="White" />
+                                <Setter TargetName="HeaderText" Property="Foreground" Value="White" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.55" />
@@ -96,7 +97,7 @@
 
                     <TextBlock Text="{Binding WarningMessage}"
                                FontSize="12"
-                               Foreground="#B45309"
+                               Foreground="{StaticResource WarningBrush}"
                                TextWrapping="Wrap"
                                MinHeight="30"
                                Margin="0,0,0,10" />
@@ -136,11 +137,14 @@
                     FontSize="15"
                     Margin="0,0,0,16">
             <TabItem Header="Auto Match &amp; Crop">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              HorizontalContentAlignment="Stretch">
                 <Grid Margin="0,16,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
@@ -152,8 +156,7 @@
 
                             <StackPanel>
                                 <TextBlock Text="Auto Match &amp; Crop"
-                                           FontSize="22"
-                                           FontWeight="SemiBold"
+                                           Style="{StaticResource SectionTitleStyle}"
                                            Margin="0,0,0,8" />
                                 <TextBlock Text="{Binding SelectedFolder}"
                                            FontSize="15"
@@ -182,40 +185,39 @@
 
                     <StackPanel Grid.Row="1" Margin="0,0,0,16">
                     <TextBlock Text="Current Batch Summary"
-                               FontSize="18"
-                               FontWeight="SemiBold"
+                               Style="{StaticResource SectionTitleStyle}"
                                Margin="0,0,0,10" />
                     <ItemsControl>
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <WrapPanel />
+                                <UniformGrid Columns="5" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
-                        <Border Style="{StaticResource CardBorder}" Width="160">
+                        <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <TextBlock Text="{Binding TotalPhotosFound}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
                                 <TextBlock Text="Photos Found" FontSize="15" />
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource CardBorder}" Width="160">
+                        <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <TextBlock Text="{Binding MatchedPhotos}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
                                 <TextBlock Text="Matched" FontSize="15" />
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource CardBorder}" Width="160">
+                        <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <TextBlock Text="{Binding CroppedPhotos}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
                                 <TextBlock Text="Cropped" FontSize="15" />
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource CardBorder}" Width="160">
+                        <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <TextBlock Text="{Binding UnmatchedPhotos}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
                                 <TextBlock Text="Unmatched" FontSize="15" />
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource CardBorder}" Width="160">
+                        <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <TextBlock Text="{Binding Errors}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SchoolBlueBrush}" />
                                 <TextBlock Text="Errors" FontSize="15" />
@@ -251,6 +253,7 @@
                         </Grid>
                     </Border>
                 </Grid>
+                </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Webcam Capture">
@@ -359,12 +362,11 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Text="Live Camera Preview"
-                                       FontSize="22"
-                                       FontWeight="SemiBold"
+                                       Style="{StaticResource SectionTitleStyle}"
                                        Margin="0,0,0,12" />
 
                             <Border Grid.Row="1"
-                                    Background="#111827"
+                                    Background="{StaticResource MediaCanvasBrush}"
                                     CornerRadius="8"
                                     ClipToBounds="True"
                                     MinHeight="420">
@@ -386,8 +388,7 @@
                     <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardBorder}" Margin="16,0,0,0">
                         <StackPanel>
                             <TextBlock Text="Selected Student"
-                                       FontSize="22"
-                                       FontWeight="SemiBold"
+                                       Style="{StaticResource SectionTitleStyle}"
                                        Margin="0,0,0,12" />
 
                             <StackPanel Visibility="{Binding HasSelectedWebcamStudent, Converter={StaticResource BoolToVisibilityConverter}}">
