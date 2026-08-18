@@ -24,6 +24,7 @@ public sealed class DashboardRedesignTests : IDisposable
     {
         DashboardService.QueryObservedForTests = null;
         StudentRecordsQueryService.QueryObservedForTests = null;
+        NavigationContextService.ConsumeStudentRecordsNavigation();
         _fixture.Dispose();
     }
 
@@ -124,6 +125,10 @@ public sealed class DashboardRedesignTests : IDisposable
         var section = new SectionFolder("2026-2027", "Grade 7", "Alpha", 12);
         viewModel.OpenRecentSectionCommand.Execute(section);
         Assert.Equal("students", destinations[^1]);
+        var context = NavigationContextService.ConsumeStudentRecordsNavigation();
+        Assert.NotNull(context);
+        Assert.Equal((section.SchoolYear, section.YearLevel, section.SectionName),
+            (context!.SchoolYear, context.YearLevel, context.SectionName));
     }
 
     [Fact]

@@ -15,6 +15,10 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
     private const string RecentSectionsSettingKey = "RecentSections";
     internal const int BoardPageSize = 60;
     private readonly Action<string>? _navigateTo;
+    private readonly Func<List<SchoolYearFolder>> _loadSchoolYears;
+    private readonly Func<string, List<SectionFolder>> _loadSections;
+    private readonly Func<string, string, string, List<Student>> _loadSectionStudents;
+    private readonly Func<IReadOnlyList<SectionFolder>, List<SectionFolder>> _loadRecentSections;
     private readonly List<Student> _sectionStudents = [];
     private SectionFolder? _selectedSection;
     private Student? _selectedStudent;
@@ -25,15 +29,38 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
     private bool _isBoardView;
     private int _photoRefreshToken;
     private int _currentBoardPage = 1;
+    private string _failedPage = "Home";
+    private bool _hasLoadError;
+    private string _loadErrorMessage = string.Empty;
     private readonly RelayCommand _previousBoardPageCommand;
     private readonly RelayCommand _nextBoardPageCommand;
 
     public StudentRecordsExplorerViewModel(Action<string>? navigateTo = null)
+        : this(
+            navigateTo,
+            StudentService.GetSchoolYearFolders,
+            StudentService.GetSectionFolders,
+            StudentService.GetStudentsBySection,
+            StudentService.GetRecentSectionFolders)
+    {
+    }
+
+    internal StudentRecordsExplorerViewModel(
+        Action<string>? navigateTo,
+        Func<List<SchoolYearFolder>> loadSchoolYears,
+        Func<string, List<SectionFolder>> loadSections,
+        Func<string, string, string, List<Student>> loadSectionStudents,
+        Func<IReadOnlyList<SectionFolder>, List<SectionFolder>> loadRecentSections)
     {
         _navigateTo = navigateTo;
+        _loadSchoolYears = loadSchoolYears;
+        _loadSections = loadSections;
+        _loadSectionStudents = loadSectionStudents;
+        _loadRecentSections = loadRecentSections;
         SchoolYearFolders = new ObservableCollection<SchoolYearFolder>();
         RecentSectionFolders = new ObservableCollection<SectionFolder>();
         SectionFolders = new ObservableCollection<SectionFolder>();
+        SectionGroups = new ObservableCollection<GradeLevelSectionGroup>();
         Students = new ObservableCollection<Student>();
         BoardStudents = new ObservableCollection<Student>();
 
@@ -42,6 +69,9 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         OpenStudentCommand = new RelayCommand(parameter => OpenStudent(parameter as Student));
         BackHomeCommand = new RelayCommand(_ => ShowHome());
         BackSectionsCommand = new RelayCommand(_ => ShowSections());
+        ClearSearchCommand = new RelayCommand(_ => SearchText = string.Empty);
+        RetryCommand = new RelayCommand(_ => RetryLoad());
+        ImportStudentsCommand = new RelayCommand(_ => _navigateTo?.Invoke("import"));
         ShowListViewCommand = new RelayCommand(_ => SetViewMode(boardView: false));
         ShowBoardViewCommand = new RelayCommand(_ => SetViewMode(boardView: true));
         _previousBoardPageCommand = new RelayCommand(_ => ChangeBoardPage(-1), _ => CurrentBoardPage > 1);
@@ -61,12 +91,16 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         SendToPrintPreviewCommand = new RelayCommand(_ => SendToPrintPreview());
 
         LoadHome();
-        RestoreReturnContext();
+        if (!HasLoadError && !RestoreReturnContext())
+        {
+            OpenPendingNavigationContext();
+        }
     }
 
     public ObservableCollection<SchoolYearFolder> SchoolYearFolders { get; }
     public ObservableCollection<SectionFolder> RecentSectionFolders { get; }
     public ObservableCollection<SectionFolder> SectionFolders { get; }
+    public ObservableCollection<GradeLevelSectionGroup> SectionGroups { get; }
     public ObservableCollection<Student> Students { get; }
     public ObservableCollection<Student> BoardStudents { get; }
 
@@ -75,6 +109,9 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
     public ICommand OpenStudentCommand { get; }
     public ICommand BackHomeCommand { get; }
     public ICommand BackSectionsCommand { get; }
+    public ICommand ClearSearchCommand { get; }
+    public ICommand RetryCommand { get; }
+    public ICommand ImportStudentsCommand { get; }
     public ICommand ShowListViewCommand { get; }
     public ICommand ShowBoardViewCommand { get; }
     public ICommand PreviousBoardPageCommand { get; }
@@ -108,8 +145,14 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         get => _searchText;
         set
         {
+            if (string.Equals(_searchText, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             _searchText = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSearchText));
             ApplySearch();
         }
     }
@@ -132,12 +175,50 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
     };
 
     public string CurrentSchoolYear { get; private set; } = string.Empty;
+    public string CurrentYearLevel => _selectedSection?.YearLevel ?? string.Empty;
+    public string CurrentSectionName => _selectedSection?.SectionName ?? string.Empty;
 
     public bool IsHome => _currentPage == "Home";
     public bool IsSections => _currentPage == "Sections";
     public bool IsStudents => _currentPage == "Students";
     public bool IsListView => IsStudents && !_isBoardView;
     public bool IsBoardView => IsStudents && _isBoardView;
+    public bool HasContent => !HasLoadError;
+    public bool HasSchoolYears => SchoolYearFolders.Count > 0;
+    public bool HasRecentSections => RecentSectionFolders.Count > 0;
+    public bool HasSections => SectionFolders.Count > 0;
+    public bool HasStudents => Students.Count > 0;
+    public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+    public bool HasEmptySection => IsStudents && _sectionStudents.Count == 0 && !HasLoadError;
+    public bool HasNoSearchResults => IsStudents && _sectionStudents.Count > 0 && Students.Count == 0 && !HasLoadError;
+    public bool ShowBoardPagination => IsBoardView && Students.Count > 0;
+    public int SectionStudentTotal => _sectionStudents.Count;
+    public string StudentCountText => HasSearchText
+        ? $"{Students.Count:N0} of {SectionStudentTotal:N0} students"
+        : $"{SectionStudentTotal:N0} students";
+
+    public bool HasLoadError
+    {
+        get => _hasLoadError;
+        private set
+        {
+            _hasLoadError = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasContent));
+            OnPropertyChanged(nameof(HasEmptySection));
+            OnPropertyChanged(nameof(HasNoSearchResults));
+        }
+    }
+
+    public string LoadErrorMessage
+    {
+        get => _loadErrorMessage;
+        private set
+        {
+            _loadErrorMessage = value;
+            OnPropertyChanged();
+        }
+    }
     public int CurrentBoardPage => _currentBoardPage;
     public int BoardPageCount => Math.Max(1, (int)Math.Ceiling((double)Students.Count / BoardPageSize));
     public string BoardPageText => $"Page {CurrentBoardPage} of {BoardPageCount}";
@@ -171,13 +252,28 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
 
     private void LoadHome()
     {
-        SchoolYearFolders.Clear();
-        foreach (var folder in StudentService.GetSchoolYearFolders())
+        try
         {
-            SchoolYearFolders.Add(folder);
-        }
+            var folders = _loadSchoolYears();
+            SchoolYearFolders.Clear();
+            foreach (var folder in folders)
+            {
+                SchoolYearFolders.Add(folder);
+            }
 
-        LoadRecentSections();
+            LoadRecentSections();
+            ClearLoadError();
+            OnPropertyChanged(nameof(HasSchoolYears));
+        }
+        catch
+        {
+            _failedPage = "Home";
+            SchoolYearFolders.Clear();
+            RecentSectionFolders.Clear();
+            SetLoadError("Student Records could not be loaded. Check the local database, then try again.");
+            OnPropertyChanged(nameof(HasSchoolYears));
+            OnPropertyChanged(nameof(HasRecentSections));
+        }
     }
 
     private void LoadRecentSections()
@@ -186,6 +282,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         var stored = SettingsService.GetSetting(RecentSectionsSettingKey);
         if (string.IsNullOrWhiteSpace(stored))
         {
+            OnPropertyChanged(nameof(HasRecentSections));
             return;
         }
 
@@ -197,10 +294,12 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
             .Take(5)
             .ToList();
 
-        foreach (var current in StudentService.GetRecentSectionFolders(requestedSections))
+        foreach (var current in _loadRecentSections(requestedSections))
         {
             RecentSectionFolders.Add(current);
         }
+
+        OnPropertyChanged(nameof(HasRecentSections));
     }
 
     private void OpenSchoolYear(SchoolYearFolder? folder)
@@ -210,19 +309,26 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
             return;
         }
 
-        CurrentSchoolYear = folder.SchoolYear;
-        SectionFolders.Clear();
-        foreach (var section in StudentService.GetSectionFolders(folder.SchoolYear))
+        try
         {
-            SectionFolders.Add(section);
+            var sections = _loadSections(folder.SchoolYear);
+            CurrentSchoolYear = folder.SchoolYear;
+            PopulateSections(sections);
+            _currentPage = "Sections";
+            _selectedSection = null;
+            CloseDetails();
+            ClearLoadError();
+            StatusMessage = SectionFolders.Count == 0
+                ? "No sections found for this school year."
+                : "Choose a grade-level section to view its students.";
+            RaisePageStateChanged();
         }
-
-        _currentPage = "Sections";
-        CloseDetails();
-        StatusMessage = SectionFolders.Count == 0
-            ? "No sections found for this school year."
-            : "Open a section folder to view students.";
-        RaisePageStateChanged();
+        catch
+        {
+            _failedPage = "Sections";
+            CurrentSchoolYear = folder.SchoolYear;
+            SetLoadError($"Sections for {folder.SchoolYear} could not be loaded. Try again.");
+        }
     }
 
     private void OpenSection(SectionFolder? folder)
@@ -232,19 +338,33 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
             return;
         }
 
-        _selectedSection = folder;
-        CurrentSchoolYear = folder.SchoolYear;
-        _sectionStudents.Clear();
-        _sectionStudents.AddRange(StudentService.GetStudentsBySection(folder.SchoolYear, folder.YearLevel, folder.SectionName));
-        SearchText = string.Empty;
-        AddRecentSection(folder);
-        ApplySearch();
-        _currentPage = "Students";
-        CloseDetails();
-        StatusMessage = Students.Count == 0
-            ? "No students found in this section."
-            : "Click a student row or card to open details.";
-        RaisePageStateChanged();
+        try
+        {
+            var students = _loadSectionStudents(folder.SchoolYear, folder.YearLevel, folder.SectionName);
+            _selectedSection = folder;
+            CurrentSchoolYear = folder.SchoolYear;
+            _sectionStudents.Clear();
+            _sectionStudents.AddRange(students);
+            _searchText = string.Empty;
+            OnPropertyChanged(nameof(SearchText));
+            OnPropertyChanged(nameof(HasSearchText));
+            _currentPage = "Students";
+            ApplySearch();
+            AddRecentSection(folder);
+            CloseDetails();
+            ClearLoadError();
+            StatusMessage = Students.Count == 0
+                ? "No students found in this section."
+                : "Select a student row or card to view and edit details.";
+            RaisePageStateChanged();
+        }
+        catch
+        {
+            _failedPage = "Students";
+            _selectedSection = folder;
+            CurrentSchoolYear = folder.SchoolYear;
+            SetLoadError($"Students in {folder.DisplayName} could not be loaded. Try again.");
+        }
     }
 
     private void AddRecentSection(SectionFolder folder)
@@ -280,6 +400,19 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
 
         _currentBoardPage = 1;
         ApplyBoardPage();
+        OnPropertyChanged(nameof(HasStudents));
+        OnPropertyChanged(nameof(HasEmptySection));
+        OnPropertyChanged(nameof(HasNoSearchResults));
+        OnPropertyChanged(nameof(ShowBoardPagination));
+        OnPropertyChanged(nameof(SectionStudentTotal));
+        OnPropertyChanged(nameof(StudentCountText));
+
+        if (IsStudents && HasSearchText)
+        {
+            StatusMessage = Students.Count == 0
+                ? "No students match your search."
+                : $"Showing {Students.Count:N0} of {SectionStudentTotal:N0} students.";
+        }
     }
 
     private void ChangeBoardPage(int offset)
@@ -309,6 +442,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         OnPropertyChanged(nameof(BoardPageCount));
         OnPropertyChanged(nameof(BoardPageText));
         OnPropertyChanged(nameof(BoardShowingText));
+        OnPropertyChanged(nameof(ShowBoardPagination));
         _previousBoardPageCommand.RaiseCanExecuteChanged();
         _nextBoardPageCommand.RaiseCanExecuteChanged();
     }
@@ -421,12 +555,12 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         StatusMessage = "Student sent to ID Preview and Printing.";
     }
 
-    private void RestoreReturnContext()
+    private bool RestoreReturnContext()
     {
         var context = NavigationContextService.ConsumeStudentRecordsContext();
         if (context is null || string.IsNullOrWhiteSpace(context.SchoolYear))
         {
-            return;
+            return false;
         }
 
         var schoolYearFolder = SchoolYearFolders.FirstOrDefault(folder =>
@@ -434,7 +568,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         if (schoolYearFolder is null)
         {
             StatusMessage = "Returned from print preview, but the previous school year could not be found.";
-            return;
+            return true;
         }
 
         OpenSchoolYear(schoolYearFolder);
@@ -445,7 +579,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         if (section is null)
         {
             StatusMessage = "Returned from print preview. Open a section folder to continue.";
-            return;
+            return true;
         }
 
         OpenSection(section);
@@ -459,6 +593,45 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         }
 
         StatusMessage = "Returned from ID Preview and Printing.";
+        return true;
+    }
+
+    private void OpenPendingNavigationContext()
+    {
+        var context = NavigationContextService.ConsumeStudentRecordsNavigation();
+        if (context is null)
+        {
+            return;
+        }
+
+        var schoolYear = SchoolYearFolders.FirstOrDefault(folder =>
+            IdentifiersEqual(folder.SchoolYear, context.SchoolYear));
+        if (schoolYear is null)
+        {
+            StatusMessage = "That recent section is no longer available. Student Records opened at the school-year list.";
+            return;
+        }
+
+        OpenSchoolYear(schoolYear);
+        if (HasLoadError)
+        {
+            return;
+        }
+
+        var section = SectionFolders.FirstOrDefault(folder =>
+            IdentifiersEqual(folder.YearLevel, context.YearLevel) &&
+            IdentifiersEqual(folder.SectionName, context.SectionName));
+        if (section is null)
+        {
+            StatusMessage = "That recent section is no longer available. Choose another section in this school year.";
+            return;
+        }
+
+        OpenSection(section);
+        if (!HasLoadError)
+        {
+            StatusMessage = $"Opened {section.DisplayName} from the Dashboard.";
+        }
     }
 
     private void ReplacePhoto()
@@ -635,6 +808,7 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         _currentPage = "Home";
         CurrentSchoolYear = string.Empty;
         SectionFolders.Clear();
+        SectionGroups.Clear();
         Students.Clear();
         BoardStudents.Clear();
         _sectionStudents.Clear();
@@ -653,27 +827,34 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
             return;
         }
 
-        _currentPage = "Sections";
-        SectionFolders.Clear();
-        foreach (var section in StudentService.GetSectionFolders(CurrentSchoolYear))
+        try
         {
-            SectionFolders.Add(section);
+            var sections = _loadSections(CurrentSchoolYear);
+            _currentPage = "Sections";
+            PopulateSections(sections);
+            Students.Clear();
+            BoardStudents.Clear();
+            _sectionStudents.Clear();
+            _selectedSection = null;
+            CloseDetails();
+            ClearLoadError();
+            StatusMessage = SectionFolders.Count == 0
+                ? "No sections found for this school year."
+                : "Choose a grade-level section to view its students.";
+            RaisePageStateChanged();
         }
-
-        Students.Clear();
-        BoardStudents.Clear();
-        _sectionStudents.Clear();
-        CloseDetails();
-        StatusMessage = SectionFolders.Count == 0
-            ? "No sections found for this school year."
-            : "Open a section folder to view students.";
-        RaisePageStateChanged();
+        catch
+        {
+            _failedPage = "Sections";
+            SetLoadError($"Sections for {CurrentSchoolYear} could not be loaded. Try again.");
+        }
     }
 
     private void SetViewMode(bool boardView)
     {
         _isBoardView = boardView;
         RaisePageStateChanged();
+        OnPropertyChanged(nameof(ShowBoardPagination));
     }
 
     private void CloseDetails()
@@ -725,6 +906,53 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         }
     }
 
+    private void PopulateSections(IEnumerable<SectionFolder> sections)
+    {
+        SectionFolders.Clear();
+        foreach (var section in sections)
+        {
+            SectionFolders.Add(section);
+        }
+
+        SectionGroups.Clear();
+        foreach (var group in SectionFolders
+                     .GroupBy(section => section.YearLevel.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            SectionGroups.Add(new GradeLevelSectionGroup(group.Key, group.ToList()));
+        }
+
+        OnPropertyChanged(nameof(HasSections));
+    }
+
+    private void RetryLoad()
+    {
+        switch (_failedPage)
+        {
+            case "Students" when _selectedSection is not null:
+                OpenSection(_selectedSection);
+                break;
+            case "Sections" when !string.IsNullOrWhiteSpace(CurrentSchoolYear):
+                ShowSections();
+                break;
+            default:
+                LoadHome();
+                break;
+        }
+    }
+
+    private void SetLoadError(string message)
+    {
+        LoadErrorMessage = message;
+        HasLoadError = true;
+        StatusMessage = message;
+    }
+
+    private void ClearLoadError()
+    {
+        LoadErrorMessage = string.Empty;
+        HasLoadError = false;
+    }
+
     private void RaisePageStateChanged()
     {
         OnPropertyChanged(nameof(HeaderText));
@@ -734,11 +962,27 @@ public sealed class StudentRecordsExplorerViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsStudents));
         OnPropertyChanged(nameof(IsListView));
         OnPropertyChanged(nameof(IsBoardView));
+        OnPropertyChanged(nameof(CurrentYearLevel));
+        OnPropertyChanged(nameof(CurrentSectionName));
+        OnPropertyChanged(nameof(HasSchoolYears));
+        OnPropertyChanged(nameof(HasRecentSections));
+        OnPropertyChanged(nameof(HasSections));
+        OnPropertyChanged(nameof(HasStudents));
+        OnPropertyChanged(nameof(HasEmptySection));
+        OnPropertyChanged(nameof(HasNoSearchResults));
+        OnPropertyChanged(nameof(ShowBoardPagination));
+        OnPropertyChanged(nameof(SectionStudentTotal));
+        OnPropertyChanged(nameof(StudentCountText));
     }
 
     private static bool Contains(string? value, string searchText)
     {
         return value?.Contains(searchText, StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private static bool IdentifiersEqual(string? left, string? right)
+    {
+        return string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static void SaveAsJpeg(string sourcePath, string outputPath)

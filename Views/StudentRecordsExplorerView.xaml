@@ -5,25 +5,48 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
 
-        <Style x:Key="FolderButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-            <Setter Property="Width" Value="230" />
-            <Setter Property="Height" Value="132" />
+        <Style x:Key="RecordsFolderButton" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="Width" Value="236" />
+            <Setter Property="MinHeight" Value="116" />
+            <Setter Property="Padding" Value="18" />
             <Setter Property="Margin" Value="0,0,16,16" />
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
         </Style>
 
-        <Style x:Key="SmallActionButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Padding" Value="12,8" />
+        <Style x:Key="SmallRecordsButton" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
             <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="12,7" />
             <Setter Property="Margin" Value="0,0,8,8" />
         </Style>
-        <Style x:Key="SmallDangerButton" TargetType="Button" BasedOn="{StaticResource DangerButton}">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Padding" Value="12,8" />
+
+        <Style x:Key="SmallRecordsDangerButton" TargetType="Button" BasedOn="{StaticResource DangerButtonStyle}">
             <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="12,7" />
             <Setter Property="Margin" Value="0,0,8,8" />
+        </Style>
+
+        <Style x:Key="ListModeButton" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsListView}" Value="True">
+                    <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="CardModeButton" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsBoardView}" Value="True">
+                    <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
@@ -36,404 +59,483 @@
         <Grid Grid.Column="0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <StackPanel Grid.Row="0">
-                <TextBlock Text="Browse records by school year and section. Open a student to edit details directly in the side panel."
-                           Style="{StaticResource PageSubtitleText}" />
-            </StackPanel>
+            <TextBlock Grid.Row="0"
+                       Text="Browse and manage students by school year, grade level, and section."
+                       Style="{StaticResource PageSubtitleStyle}"
+                       TextWrapping="NoWrap"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip="Browse and manage students by school year, grade level, and section." />
 
-            <ScrollViewer Grid.Row="1"
-                          VerticalScrollBarVisibility="Auto"
-                          Visibility="{Binding IsHome, Converter={StaticResource BoolToVisibilityConverter}}">
-                <StackPanel>
-                    <TextBlock Text="Recently Opened Section Folders"
-                               Style="{StaticResource SectionTitleStyle}"
-                               Margin="0,0,0,14" />
-                    <TextBlock Text="Recently opened sections will appear here after you open a section folder."
-                               FontSize="15"
-                               Foreground="{StaticResource TextMutedBrush}"
-                               Margin="0,0,0,14" />
-                    <ItemsControl ItemsSource="{Binding RecentSectionFolders}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource FolderButton}"
-                                        Command="{Binding DataContext.OpenSectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding}">
-                                    <StackPanel>
-                                        <TextBlock Text="Recent Section" FontSize="14" Foreground="{StaticResource SchoolBlueDarkBrush}" />
-                                        <TextBlock Text="{Binding DisplayName}" FontSize="20" FontWeight="SemiBold" Margin="0,10,0,4" />
-                                        <TextBlock Text="{Binding SchoolYear}" FontSize="14" Foreground="{StaticResource TextMutedBrush}" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+            <Border Grid.Row="1"
+                    Background="{StaticResource SurfaceSecondaryBrush}"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusControl}"
+                    Padding="10,6"
+                    Margin="0,0,0,16">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding IsHome, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="Student Records" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
 
-                    <TextBlock Text="School Year Folders"
-                               Style="{StaticResource SectionTitleStyle}"
-                               Margin="0,18,0,14" />
-                    <ItemsControl ItemsSource="{Binding SchoolYearFolders}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource FolderButton}"
-                                        Command="{Binding DataContext.OpenSchoolYearCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding}">
-                                    <StackPanel>
-                                        <TextBlock Text="School Year" FontSize="14" Foreground="{StaticResource SchoolBlueDarkBrush}" />
-                                        <TextBlock Text="{Binding SchoolYear}" FontSize="24" FontWeight="SemiBold" Margin="0,12,0,4" />
-                                        <TextBlock Text="{Binding TotalStudents, StringFormat={}{0} students}"
-                                                   FontSize="15"
-                                                   Foreground="{StaticResource TextMutedBrush}" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </ScrollViewer>
+                    <WrapPanel Visibility="{Binding IsSections, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Button Content="Student Records" Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding BackHomeCommand}" AutomationProperties.Name="Go to Student Records home" />
+                        <TextBlock Text="›" Style="{StaticResource BodySecondaryTextStyle}" Margin="4,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding CurrentSchoolYear}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                    </WrapPanel>
 
-            <Grid Grid.Row="1" Visibility="{Binding IsSections, Converter={StaticResource BoolToVisibilityConverter}}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+                    <WrapPanel Visibility="{Binding IsStudents, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Button Content="Student Records" Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding BackHomeCommand}" AutomationProperties.Name="Go to Student Records home" />
+                        <TextBlock Text="›" Style="{StaticResource BodySecondaryTextStyle}" Margin="4,0" VerticalAlignment="Center" />
+                        <Button Content="{Binding CurrentSchoolYear}" Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding BackSectionsCommand}" AutomationProperties.Name="Go to school year sections" />
+                        <TextBlock Text="›" Style="{StaticResource BodySecondaryTextStyle}" Margin="4,0" VerticalAlignment="Center" />
+                        <Button Content="{Binding CurrentYearLevel}" Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding BackSectionsCommand}" AutomationProperties.Name="Go to grade-level sections" />
+                        <Grid MaxWidth="360">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="›" Style="{StaticResource BodySecondaryTextStyle}" Margin="4,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding CurrentSectionName}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Margin="8,0" TextWrapping="Wrap"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentSectionName}" />
+                        </Grid>
+                    </WrapPanel>
+                </Grid>
+            </Border>
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-                    <Button Content="Back to Records Home"
-                            Style="{StaticResource SecondaryButton}"
-                            Command="{Binding BackHomeCommand}" />
-                    <TextBlock Text="{Binding CurrentSchoolYear, StringFormat={}{0} Sections}"
-                               FontSize="24"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center"
-                               Margin="18,0,0,0" />
-                </StackPanel>
+            <Border Grid.Row="2" Style="{StaticResource CardStyle}"
+                    Background="{StaticResource DangerSurfaceBrush}" BorderBrush="{StaticResource DangerBrush}"
+                    VerticalAlignment="Top" Visibility="{Binding HasLoadError, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Student Records could not be loaded" Style="{StaticResource CardTitleStyle}"
+                                   Foreground="{StaticResource DangerBrush}" />
+                        <TextBlock Text="{Binding LoadErrorMessage}" Style="{StaticResource BodySecondaryTextStyle}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Retry" Style="{StaticResource SecondaryButtonStyle}"
+                            Command="{Binding RetryCommand}" Margin="20,0,0,0" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
 
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding SectionFolders}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource FolderButton}"
-                                        Command="{Binding DataContext.OpenSectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding}">
-                                    <StackPanel>
-                                        <TextBlock Text="Section" FontSize="14" Foreground="{StaticResource SchoolBlueDarkBrush}" />
-                                        <TextBlock Text="{Binding SectionName}" FontSize="24" FontWeight="SemiBold" Margin="0,10,0,4" />
-                                        <TextBlock Text="{Binding YearLevel}" FontSize="15" Foreground="{StaticResource TextMutedBrush}" />
-                                        <TextBlock Text="{Binding TotalStudents, StringFormat={}{0} students}"
-                                                   FontSize="15"
-                                                   FontWeight="SemiBold"
-                                                   Margin="0,8,0,0" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+            <Grid Grid.Row="2" Visibility="{Binding HasContent, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              Visibility="{Binding IsHome, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Text="Recent Sections" Style="{StaticResource SectionTitleStyle}" />
+
+                        <Border Style="{StaticResource CardStyle}" Background="{StaticResource SurfaceSecondaryBrush}"
+                                Visibility="{Binding HasRecentSections, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <ItemsControl ItemsSource="{Binding RecentSectionFolders}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource RecordsFolderButton}"
+                                                Command="{Binding DataContext.OpenSectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" AutomationProperties.Name="{Binding DisplayName}">
+                                            <StackPanel>
+                                                <TextBlock Text="RECENT SECTION" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding SectionName}" Style="{StaticResource CardTitleStyle}" FontSize="18"
+                                                           Margin="0,8,0,3" TextTrimming="CharacterEllipsis" ToolTip="{Binding SectionName}" />
+                                                <TextBlock Text="{Binding YearLevel}" Style="{StaticResource BodySecondaryTextStyle}" />
+                                                <TextBlock Text="{Binding SchoolYear, StringFormat=School Year {0}}" Style="{StaticResource CaptionTextStyle}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Setter Property="Background" Value="{StaticResource SurfaceSecondaryBrush}" />
+                                    <Style.Triggers><DataTrigger Binding="{Binding HasRecentSections}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="No recent sections yet" Style="{StaticResource EmptyStateTitleStyle}" />
+                                <TextBlock Text="Open a section and it will appear here." Style="{StaticResource EmptyStateDescriptionStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="School Years" Style="{StaticResource SectionTitleStyle}" Margin="0,14,0,12" />
+                        <ItemsControl ItemsSource="{Binding SchoolYearFolders}"
+                                      Visibility="{Binding HasSchoolYears, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource RecordsFolderButton}"
+                                            Command="{Binding DataContext.OpenSchoolYearCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding SchoolYear}">
+                                        <StackPanel>
+                                            <TextBlock Text="SCHOOL YEAR" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding SchoolYear}" Style="{StaticResource CardTitleStyle}" FontSize="21" Margin="0,10,0,5" />
+                                            <TextBlock Text="{Binding TotalStudents, StringFormat={}{0:N0} students}" Style="{StaticResource BodySecondaryTextStyle}" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Setter Property="Background" Value="{StaticResource InfoSurfaceBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource InfoBrush}" />
+                                    <Style.Triggers><DataTrigger Binding="{Binding HasSchoolYears}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="No student records yet" Style="{StaticResource EmptyStateTitleStyle}" />
+                                <TextBlock Text="Import students to begin organizing records by school year."
+                                           Style="{StaticResource EmptyStateDescriptionStyle}" Margin="0,0,0,14" />
+                                <Button Content="Import Students" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ImportStudentsCommand}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </ScrollViewer>
-            </Grid>
 
-            <Grid Grid.Row="1" Visibility="{Binding IsStudents, Converter={StaticResource BoolToVisibilityConverter}}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              Visibility="{Binding IsSections, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding CurrentSchoolYear}" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,4" />
+                        <TextBlock Text="Sections are grouped by grade level." Style="{StaticResource BodySecondaryTextStyle}" Margin="0,0,0,18" />
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-                    <Button Content="Back to Sections"
-                            Style="{StaticResource SecondaryButton}"
-                            Command="{Binding BackSectionsCommand}" />
-                    <TextBlock Text="{Binding HeaderText}"
-                               FontSize="24"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center"
-                               Margin="18,0,0,0" />
-                </StackPanel>
+                        <ItemsControl ItemsSource="{Binding SectionGroups}" Visibility="{Binding HasSections, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,18">
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding YearLevel}" Style="{StaticResource SectionTitleStyle}" Margin="0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding SectionCount, StringFormat={}{0:N0} sections}"
+                                                       Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Margin="0,0,0,12" />
+                                        <ItemsControl ItemsSource="{Binding Sections}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Style="{StaticResource RecordsFolderButton}"
+                                                            Command="{Binding DataContext.OpenSectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding DisplayName}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="SECTION" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding SectionName}" Style="{StaticResource CardTitleStyle}" FontSize="19"
+                                                                       Margin="0,9,0,4" TextTrimming="CharacterEllipsis" ToolTip="{Binding SectionName}" />
+                                                            <TextBlock Text="{Binding YearLevel}" Style="{StaticResource BodySecondaryTextStyle}" />
+                                                            <TextBlock Text="{Binding TotalStudents, StringFormat={}{0:N0} students}"
+                                                                       Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" Margin="0,6,0,0" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
-                <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Left" Width="320">
-                            <TextBlock Text="Search within this section"
-                                       FontSize="16"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,0,8" />
-                            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                     FontSize="16"
-                                     Padding="10" />
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" /><Setter Property="Background" Value="{StaticResource SurfaceSecondaryBrush}" />
+                                    <Style.Triggers><DataTrigger Binding="{Binding HasSections}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="No sections found for this school year" Style="{StaticResource EmptyStateTitleStyle}" />
+                                <TextBlock Text="Student records exist, but no valid grade-level section memberships are available."
+                                           Style="{StaticResource EmptyStateDescriptionStyle}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <Grid Visibility="{Binding IsStudents, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource CompactCardStyle}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding HeaderText}"
+                                           Style="{StaticResource SectionTitleStyle}"
+                                           Margin="0"
+                                           MaxHeight="30"
+                                           TextWrapping="NoWrap"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding HeaderText}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                                    <TextBlock Text="{Binding StudentCountText}" Style="{StaticResource BodySecondaryTextStyle}"
+                                               Margin="0,2,8,0" VerticalAlignment="Center" />
+                                    <Border Style="{StaticResource NeutralBadgeStyle}" VerticalAlignment="Top">
+                                        <TextBlock Text="{Binding CurrentSchoolYear}" FontWeight="SemiBold" FontSize="11" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Margin="0,0,10,8">
+                                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Search students"
+                                             ToolTip="Search students by name, LRN, sex, track, or photo status" />
+                                    <TextBlock Text="Search students…" Margin="12,0" VerticalAlignment="Center"
+                                               Foreground="{StaticResource TextMutedBrush}" IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasSearchText}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <Button Grid.Column="1" Content="Clear" Style="{StaticResource GhostButtonStyle}"
+                                        Command="{Binding ClearSearchCommand}" Margin="0,0,8,8" VerticalAlignment="Bottom"
+                                        Visibility="{Binding HasSearchText, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        AutomationProperties.Name="Clear search" />
+                                <Button Grid.Column="2" Content="List" Style="{StaticResource ListModeButton}"
+                                        Command="{Binding ShowListViewCommand}" VerticalAlignment="Bottom"
+                                        AutomationProperties.Name="Show list view"
+                                        ToolTip="Show the complete filtered section as a virtualized list" />
+                                <Button Grid.Column="3" Content="Cards" Style="{StaticResource CardModeButton}"
+                                        Command="{Binding ShowBoardViewCommand}" VerticalAlignment="Bottom"
+                                        AutomationProperties.Name="Show card view"
+                                        ToolTip="Show photo cards, 60 students per page" />
+                            </Grid>
                         </StackPanel>
+                    </Border>
 
+                    <Grid Grid.Row="1">
+                        <DataGrid x:Name="StudentsGrid" ItemsSource="{Binding Students}" SelectionChanged="StudentsGrid_SelectionChanged"
+                                  Visibility="{Binding IsListView, Converter={StaticResource BoolToVisibilityConverter}}"
+                                  AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
+                                  GridLinesVisibility="Horizontal" AlternatingRowBackground="{StaticResource SurfaceSecondaryBrush}"
+                                  SelectionMode="Single" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                  ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="LRN" Binding="{Binding Lrn}" Width="135" />
+                                <DataGridTextColumn Header="Student Name" Binding="{Binding Fullname}" Width="*" MinWidth="210" />
+                                <DataGridTextColumn Header="Sex" Binding="{Binding Sex}" Width="80" />
+                                <DataGridTextColumn Header="Track" Binding="{Binding TrackCode}" Width="105" />
+                                <DataGridTextColumn Header="Photo Status" Binding="{Binding PhotoStatus}" Width="130" />
+                                <DataGridTemplateColumn Header="Action" Width="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Open" Style="{StaticResource SmallRecordsButton}"
+                                                    Command="{Binding DataContext.OpenStudentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Fullname}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <ScrollViewer x:Name="BoardScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Visibility="{Binding IsBoardView, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <ItemsControl ItemsSource="{Binding BoardStudents}" Width="{Binding ActualWidth, ElementName=BoardScrollViewer}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="204" Height="300" Margin="0,0,16,16" Style="{StaticResource SecondaryButtonStyle}"
+                                                Command="{Binding DataContext.OpenStudentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" AutomationProperties.Name="{Binding Fullname}">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <controls:PhotoPreviewControl Width="120" Height="160" DecodePixelWidth="240"
+                                                                              ImagePath="{Binding PhotoPreviewPath}" StudentLrn="{Binding Lrn}"
+                                                                              RefreshKey="{Binding DataContext.PhotoRefreshToken, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                              PlaceholderText="No Photo" />
+                                                <TextBlock Text="{Binding Fullname}" Width="170" Style="{StaticResource CardTitleStyle}"
+                                                           TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                           MaxHeight="62" ToolTip="{Binding Fullname}" Margin="0,10,0,3" />
+                                                <TextBlock Text="{Binding Lrn, StringFormat=LRN {0}}" Style="{StaticResource CaptionTextStyle}"
+                                                           TextAlignment="Center" Margin="0,0,0,7" />
+                                                <Border Style="{StaticResource NeutralBadgeStyle}" HorizontalAlignment="Center">
+                                                    <TextBlock Text="{Binding PhotoStatus}" FontSize="11" TextAlignment="Center" />
+                                                </Border>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <Border Background="{StaticResource SurfaceSecondaryBrush}" CornerRadius="{StaticResource RadiusCard}"
+                                Padding="24" VerticalAlignment="Center"
+                                Visibility="{Binding HasEmptySection, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="No students found in this section" Style="{StaticResource EmptyStateTitleStyle}" />
+                                <TextBlock Text="This section currently has no active student records." Style="{StaticResource EmptyStateDescriptionStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{StaticResource SurfaceSecondaryBrush}" CornerRadius="{StaticResource RadiusCard}"
+                                Padding="24" VerticalAlignment="Center"
+                                Visibility="{Binding HasNoSearchResults, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="No students match your search" Style="{StaticResource EmptyStateTitleStyle}" />
+                                <TextBlock Text="Clear the search or try a different name or LRN."
+                                           Style="{StaticResource EmptyStateDescriptionStyle}" Margin="0,0,0,12" />
+                                <Button Content="Clear Search" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding ClearSearchCommand}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <DockPanel Grid.Row="2" Margin="0,12,0,0"
+                               Visibility="{Binding ShowBoardPagination, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="{Binding BoardShowingText}" VerticalAlignment="Center" Style="{StaticResource BodySecondaryTextStyle}" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="List View"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Command="{Binding ShowListViewCommand}"
-                                    Margin="0,0,8,0" />
-                            <Button Content="Board / Photo View"
-                                    Style="{StaticResource SecondaryButton}"
-                                    Command="{Binding ShowBoardViewCommand}" />
+                            <Button Content="‹ Previous" Style="{StaticResource SecondaryButtonStyle}"
+                                    Command="{Binding PreviousBoardPageCommand}" Margin="0,0,10,0" />
+                            <TextBlock Text="{Binding BoardPageText}" MinWidth="110" TextAlignment="Center"
+                                       VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <Button Content="Next ›" Style="{StaticResource SecondaryButtonStyle}"
+                                    Command="{Binding NextBoardPageCommand}" Margin="10,0,0,0" />
                         </StackPanel>
                     </DockPanel>
-                </Border>
-
-                <DataGrid x:Name="StudentsGrid"
-                          Grid.Row="2"
-                          ItemsSource="{Binding Students}"
-                          SelectionChanged="StudentsGrid_SelectionChanged"
-                          Visibility="{Binding IsListView, Converter={StaticResource BoolToVisibilityConverter}}"
-                          AutoGenerateColumns="False"
-                          CanUserAddRows="False"
-                          IsReadOnly="True"
-                          FontSize="14"
-                          HeadersVisibility="Column"
-                          GridLinesVisibility="Horizontal"
-                          AlternatingRowBackground="{StaticResource SurfaceSecondaryBrush}"
-                          SelectionMode="Single"
-                          EnableRowVirtualization="True"
-                          EnableColumnVirtualization="True"
-                          VirtualizingPanel.IsVirtualizing="True"
-                          VirtualizingPanel.VirtualizationMode="Recycling"
-                          ScrollViewer.CanContentScroll="True"
-                          ScrollViewer.VerticalScrollBarVisibility="Auto"
-                          ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="LRN" Binding="{Binding Lrn}" Width="140" />
-                        <DataGridTextColumn Header="Fullname" Binding="{Binding Fullname}" Width="230" />
-                        <DataGridTextColumn Header="Sex" Binding="{Binding Sex}" Width="70" />
-                        <DataGridTextColumn Header="Track Code" Binding="{Binding TrackCode}" Width="120" />
-                        <DataGridTextColumn Header="Photo Status" Binding="{Binding PhotoStatus}" Width="140" />
-                        <DataGridTemplateColumn Header="Actions" Width="110">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="Open"
-                                            Style="{StaticResource SmallActionButton}"
-                                            Command="{Binding DataContext.OpenStudentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-
-                <ScrollViewer x:Name="BoardScrollViewer"
-                              Grid.Row="2"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled"
-                              Visibility="{Binding IsBoardView, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <ItemsControl ItemsSource="{Binding BoardStudents}"
-                                  Width="{Binding ActualWidth, ElementName=BoardScrollViewer}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Width="200"
-                                        Height="282"
-                                        Margin="0,0,16,16"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Command="{Binding DataContext.OpenStudentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding}">
-                                    <StackPanel HorizontalAlignment="Center">
-                                        <controls:PhotoPreviewControl Width="120"
-                                                                      Height="160"
-                                                                      DecodePixelWidth="240"
-                                                                      ImagePath="{Binding PhotoPreviewPath}"
-                                                                      StudentLrn="{Binding Lrn}"
-                                                                      RefreshKey="{Binding DataContext.PhotoRefreshToken, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                      PlaceholderText="No Photo" />
-                                        <TextBlock Text="{Binding Fullname}"
-                                                   Width="168"
-                                                   FontSize="16"
-                                                   FontWeight="SemiBold"
-                                                   LineHeight="19"
-                                                   TextAlignment="Center"
-                                                   TextWrapping="Wrap"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   MaxHeight="62"
-                                                   ToolTip="{Binding Fullname}"
-                                                   Margin="0,12,0,8" />
-                                        <Border Background="{StaticResource SchoolBlueLightBrush}" CornerRadius="8" Padding="8,4">
-                                            <TextBlock Text="{Binding PhotoStatus}"
-                                                       FontSize="12"
-                                                       Foreground="{StaticResource SchoolBlueDarkBrush}"
-                                                       TextAlignment="Center" />
-                                        </Border>
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-
-                <DockPanel Grid.Row="3"
-                           Margin="0,12,0,0"
-                           Visibility="{Binding IsBoardView, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock Text="{Binding BoardShowingText}"
-                               VerticalAlignment="Center"
-                               Foreground="{StaticResource TextMutedBrush}" />
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="‹ Previous"
-                                Style="{StaticResource SecondaryButton}"
-                                Command="{Binding PreviousBoardPageCommand}"
-                                Margin="0,0,10,0" />
-                        <TextBlock Text="{Binding BoardPageText}"
-                                   MinWidth="110"
-                                   TextAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   FontWeight="SemiBold" />
-                        <Button Content="Next ›"
-                                Style="{StaticResource SecondaryButton}"
-                                Command="{Binding NextBoardPageCommand}"
-                                Margin="10,0,0,0" />
-                    </StackPanel>
-                </DockPanel>
+                </Grid>
             </Grid>
 
-            <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,16,0,0">
-                <TextBlock Text="{Binding StatusMessage}" FontSize="15" Foreground="{StaticResource TextMutedBrush}" />
+            <Border Grid.Row="3" Background="{StaticResource SurfaceSecondaryBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="{StaticResource RadiusControl}" Padding="12,8" Margin="0,14,0,0">
+                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource BodySecondaryTextStyle}" />
             </Border>
         </Grid>
 
-        <Border Grid.Column="1"
-                Width="400"
-                Background="White"
-                BorderBrush="{StaticResource BorderSoftBrush}"
-                BorderThickness="1,0,0,0"
-                Padding="24"
+        <Border Grid.Column="1" Width="320" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1,0,0,0" Padding="16" Margin="8,0,0,0"
                 Visibility="{Binding HasSelectedStudent, Converter={StaticResource BoolToVisibilityConverter}}">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <DockPanel Margin="0,0,0,18">
-                    <TextBlock Text="Student Details"
-                               FontSize="24"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center" />
-                    <Button Content="Close"
-                            DockPanel.Dock="Right"
-                            HorizontalAlignment="Right"
-                            Style="{StaticResource SecondaryButton}"
-                            Command="{Binding CloseDetailsCommand}" />
-                </DockPanel>
-
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <controls:PhotoPreviewControl Width="200"
-                                                      Height="267"
-                                                      DecodePixelWidth="400"
-                                                      HorizontalAlignment="Center"
-                                                      ImagePath="{Binding SelectedStudent.PhotoPreviewPath}"
-                                                      StudentLrn="{Binding SelectedStudent.Lrn}"
-                                                      RefreshKey="{Binding PhotoRefreshToken}"
-                                                      PlaceholderText="No Photo"
-                                                      Margin="0,0,0,16" />
+                        <TextBlock Text="Student Details" Style="{StaticResource SectionTitleStyle}" Margin="0" />
+                        <TextBlock Text="View and edit this student record." Style="{StaticResource CaptionTextStyle}" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Close" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding CloseDetailsCommand}" AutomationProperties.Name="Close student details" />
+                </Grid>
 
-                        <WrapPanel Margin="0,0,0,10">
-                            <Button Content="Add / Replace Photo" Style="{StaticResource SmallActionButton}" Command="{Binding ReplacePhotoCommand}" />
-                            <Button Content="Crop Photo" Style="{StaticResource SmallActionButton}" Command="{Binding CropPhotoCommand}" />
-                            <Button Content="Remove Photo"
-                                    Style="{StaticResource SmallDangerButton}"
-                                    Command="{Binding RemovePhotoCommand}"
-                                    IsEnabled="{Binding SelectedStudentHasPhoto}" />
-                            <Button Content="Add / Replace Signature" Style="{StaticResource SmallActionButton}" Command="{Binding ReplaceSignatureCommand}" />
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,8,0">
+                        <controls:PhotoPreviewControl Width="168" Height="224" DecodePixelWidth="400" HorizontalAlignment="Center"
+                                                      ImagePath="{Binding SelectedStudent.PhotoPreviewPath}" StudentLrn="{Binding SelectedStudent.Lrn}"
+                                                      RefreshKey="{Binding PhotoRefreshToken}" PlaceholderText="No Photo" Margin="0,0,0,10" />
+                        <Border Style="{StaticResource NeutralBadgeStyle}" HorizontalAlignment="Center" Margin="0,0,0,12">
+                            <TextBlock Text="{Binding SelectedStudent.PhotoStatus}" FontSize="11" FontWeight="SemiBold" />
+                        </Border>
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="Add / Replace Photo" Style="{StaticResource SmallRecordsButton}" Command="{Binding ReplacePhotoCommand}" />
+                            <Button Content="Crop Photo" Style="{StaticResource SmallRecordsButton}" Command="{Binding CropPhotoCommand}" />
+                            <Button Content="Remove Photo" Style="{StaticResource SmallRecordsDangerButton}"
+                                    Command="{Binding RemovePhotoCommand}" IsEnabled="{Binding SelectedStudentHasPhoto}" />
+                            <Button Content="Add / Replace Signature" Style="{StaticResource SmallRecordsButton}" Command="{Binding ReplaceSignatureCommand}" />
                         </WrapPanel>
 
-                        <TextBlock Text="Editable Student Information" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,12" />
-                        <TextBlock Text="Fullname" />
-                        <TextBox Text="{Binding SelectedStudent.Fullname, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="ID No. / LRN" />
-                        <TextBox Text="{Binding SelectedStudent.Lrn, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Address" />
-                        <TextBox Text="{Binding SelectedStudent.Address, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Sex" />
-                        <TextBox Text="{Binding SelectedStudent.Sex, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Birth Date" />
-                        <TextBox Text="{Binding SelectedStudent.BirthDate, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Track Code" />
-                        <TextBox Text="{Binding SelectedStudent.TrackCode, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="Guardian" />
-                        <TextBox Text="{Binding SelectedStudent.Guardian, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,10" />
-                        <TextBlock Text="School Year / Grade and Section History"
-                                   FontSize="18"
-                                   FontWeight="SemiBold"
-                                   Margin="0,8,0,10" />
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Primary Identity" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="Full name" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox Text="{Binding SelectedStudent.Fullname, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="{Binding SelectedStudent.Fullname}" Margin="0,0,0,10" />
+                                <TextBlock Text="ID No. / LRN" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox Text="{Binding SelectedStudent.Lrn, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                        </Border>
 
-                            <StackPanel Margin="0,0,6,8">
-                                <TextBlock Text="Grade 11 / Year1" />
-                                <TextBox Text="{Binding SelectedStudent.Year1, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Academic Information" Style="{StaticResource CardTitleStyle}" />
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,6,0">
+                                        <TextBlock Text="Current grade" Style="{StaticResource CaptionTextStyle}" />
+                                        <TextBlock Text="{Binding CurrentYearLevel}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                        <TextBlock Text="Current section" Style="{StaticResource CaptionTextStyle}" />
+                                        <TextBlock Text="{Binding CurrentSectionName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="School year" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox Text="{Binding SelectedStudent.SchoolYear, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                                <TextBlock Text="Track code" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox Text="{Binding SelectedStudent.TrackCode, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" />
+                                <TextBlock Text="Grade and Section History" Style="{StaticResource FieldLabelStyle}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                    <StackPanel Margin="0,0,5,8"><TextBlock Text="Year 1" Style="{StaticResource CaptionTextStyle}" /><TextBox Text="{Binding SelectedStudent.Year1, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="5,0,0,8"><TextBlock Text="Section" Style="{StaticResource CaptionTextStyle}" /><TextBox Text="{Binding SelectedStudent.Y1Section, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                                    <StackPanel Grid.Row="1" Margin="0,0,5,8"><TextBlock Text="Year 2" Style="{StaticResource CaptionTextStyle}" /><TextBox Text="{Binding SelectedStudent.Year2, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="5,0,0,8"><TextBlock Text="Section" Style="{StaticResource CaptionTextStyle}" /><TextBox Text="{Binding SelectedStudent.Y2Section, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                                    <StackPanel Grid.Row="2" Margin="0,0,5,8"><TextBlock Text="Year 3" Style="{StaticResource CaptionTextStyle}" /><TextBox Text="{Binding SelectedStudent.Year3, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                                    <StackPanel Grid.Row="2" Grid.Column="1" Margin="5,0,0,8"><TextBlock Text="Section" Style="{StaticResource CaptionTextStyle}" /><TextBox Text="{Binding SelectedStudent.Y3Section, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                                    <StackPanel Grid.Row="3" Margin="0,0,5,0"><TextBlock Text="Year 4" Style="{StaticResource CaptionTextStyle}" /><TextBox Text="{Binding SelectedStudent.Year4, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                                    <StackPanel Grid.Row="3" Grid.Column="1" Margin="5,0,0,0"><TextBlock Text="Section" Style="{StaticResource CaptionTextStyle}" /><TextBox Text="{Binding SelectedStudent.Y4Section, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                                </Grid>
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="6,0,0,8">
-                                <TextBlock Text="Section" />
-                                <TextBox Text="{Binding SelectedStudent.Y1Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
-                            </StackPanel>
+                        </Border>
 
-                            <StackPanel Grid.Row="1" Margin="0,0,6,8">
-                                <TextBlock Text="Grade 12 / Year2" />
-                                <TextBox Text="{Binding SelectedStudent.Year2, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Personal Information" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="Sex" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox Text="{Binding SelectedStudent.Sex, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                                <TextBlock Text="Birth date" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox Text="{Binding SelectedStudent.BirthDate, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                                <TextBlock Text="Address" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox Text="{Binding SelectedStudent.Address, UpdateSourceTrigger=PropertyChanged}"
+                                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" />
                             </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,0,0,8">
-                                <TextBlock Text="Section" />
-                                <TextBox Text="{Binding SelectedStudent.Y2Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
-                            </StackPanel>
+                        </Border>
 
-                            <StackPanel Grid.Row="2" Margin="0,0,6,8">
-                                <TextBlock Text="Year3" />
-                                <TextBox Text="{Binding SelectedStudent.Year3, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Guardian Information" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="Guardian" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox Text="{Binding SelectedStudent.Guardian, UpdateSourceTrigger=PropertyChanged}" />
                             </StackPanel>
-                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="6,0,0,8">
-                                <TextBlock Text="Section" />
-                                <TextBox Text="{Binding SelectedStudent.Y3Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
-                            </StackPanel>
+                        </Border>
 
-                            <StackPanel Grid.Row="3" Margin="0,0,6,0">
-                                <TextBlock Text="Year4" />
-                                <TextBox Text="{Binding SelectedStudent.Year4, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="3" Grid.Column="1" Margin="6,0,0,0">
-                                <TextBlock Text="Section" />
-                                <TextBox Text="{Binding SelectedStudent.Y4Section, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,0" />
-                            </StackPanel>
-                        </Grid>
-                        <TextBlock Text="School Year" />
-                        <TextBox Text="{Binding SelectedStudent.SchoolYear, UpdateSourceTrigger=PropertyChanged}" FontSize="15" Margin="0,4,0,18" />
+                        <Button Content="Save Changes" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding SaveStudentCommand}" Margin="0,0,0,8" />
+                        <Button Content="Cancel" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding CancelEditCommand}" Margin="0,0,0,8" />
+                        <Button Content="Send to Print Preview" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SendToPrintPreviewCommand}" Margin="0,0,0,14" />
 
-                        <Button Content="Save Changes" Style="{StaticResource PrimaryButton}" Command="{Binding SaveStudentCommand}" Margin="0,0,0,8" />
-                        <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Command="{Binding CancelEditCommand}" Margin="0,0,0,8" />
-                        <Button Content="Send to Print Preview" Style="{StaticResource SecondaryButton}" Command="{Binding SendToPrintPreviewCommand}" Margin="0,0,0,8" />
-                        <Button Content="Archive Student" Style="{StaticResource DangerButton}" Command="{Binding ArchiveStudentCommand}" />
+                        <Border Background="{StaticResource DangerSurfaceBrush}" BorderBrush="{StaticResource DangerBrush}"
+                                BorderThickness="1" CornerRadius="{StaticResource RadiusControl}" Padding="12">
+                            <StackPanel>
+                                <TextBlock Text="Archive record" Style="{StaticResource CardTitleStyle}" Foreground="{StaticResource DangerBrush}" />
+                                <TextBlock Text="Archive keeps the record for history but hides it from active Student Records."
+                                           Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,10" />
+                                <Button Content="Archive Student" Style="{StaticResource DangerButtonStyle}"
+                                        Command="{Binding ArchiveStudentCommand}" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

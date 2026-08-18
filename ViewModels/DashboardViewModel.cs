@@ -142,6 +142,12 @@ public sealed class DashboardViewModel : ViewModelBase
     {
         if (section is not null)
         {
+            NavigationContextService.SaveStudentRecordsNavigation(new StudentRecordsNavigationContext
+            {
+                SchoolYear = section.SchoolYear,
+                YearLevel = section.YearLevel,
+                SectionName = section.SectionName
+            });
             _navigate("students");
         }
     }
